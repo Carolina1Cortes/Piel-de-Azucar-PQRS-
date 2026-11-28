@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import java.io.UncheckedIOException;
 
 class AlmacenArchivosLocalTest {
 
@@ -30,6 +31,31 @@ class AlmacenArchivosLocalTest {
         AlmacenArchivosLocal almacen = new AlmacenArchivosLocal(carpetaTemporal.toString());
 
         assertThatThrownBy(() -> almacen.guardar("adjuntos", "../../fuera.pdf", new byte[] {1}))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+        @Test
+    void leeUnArchivoGuardadoPorSuRutaRelativa() {
+        AlmacenArchivosLocal almacen = new AlmacenArchivosLocal(carpetaTemporal.toString());
+        byte[] contenido = {'%', 'P', 'D', 'F', '-', '1'};
+        String ruta = almacen.guardar("adjuntos/plantillas", "guia.pdf", contenido);
+
+        assertThat(almacen.leer(ruta)).isEqualTo(contenido);
+    }
+
+    @Test
+    void fallaSiElArchivoNoExiste() {
+        AlmacenArchivosLocal almacen = new AlmacenArchivosLocal(carpetaTemporal.toString());
+
+        assertThatThrownBy(() -> almacen.leer("adjuntos/plantillas/no_existe.pdf"))
+                .isInstanceOf(UncheckedIOException.class);
+    }
+
+    @Test
+    void noPermiteLeerFueraDeLaCarpetaBase() {
+        AlmacenArchivosLocal almacen = new AlmacenArchivosLocal(carpetaTemporal.toString());
+
+        assertThatThrownBy(() -> almacen.leer("../../etc/passwd"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

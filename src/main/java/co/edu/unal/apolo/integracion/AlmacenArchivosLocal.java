@@ -36,4 +36,17 @@ public class AlmacenArchivosLocal implements AlmacenArchivos {
         }
         return base.relativize(destino).toString().replace('\\', '/');
     }
+
+    @Override
+    public byte[] leer(String ruta) {
+        Path origen = base.resolve(ruta).normalize();
+        if (!origen.startsWith(base)) {
+            throw new IllegalArgumentException("Ruta de adjunto no permitida: " + ruta);
+        }
+        try {
+            return Files.readAllBytes(origen);
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo leer el adjunto " + ruta, e);
+        }
+    }
 }
