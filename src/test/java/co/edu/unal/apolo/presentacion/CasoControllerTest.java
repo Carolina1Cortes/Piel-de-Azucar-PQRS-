@@ -68,7 +68,7 @@ class CasoControllerTest {
 
     @MockBean
     private PqrsService pqrsService;
-    
+
     @MockBean
     private RespuestaSugeridaService respuestaSugeridaService;
 
@@ -399,6 +399,53 @@ class CasoControllerTest {
                 .andExpect(content().string(containsString("Pendiente → Atención inmediata")))
                 .andExpect(content().string(containsString("Nota interna: Llamar mañana &lt;b&gt;antes&lt;/b&gt; de las 10")))
                 .andExpect(content().string(not(containsString("<b>antes</b>"))));
+    }
+
+    @Test
+    void usarLaRespuestaSugeridaPrecargaElTextoYAvisaQueSeAdjuntaElArchivo() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(respuestaSugeridaService.sugerir(10L)).thenReturn(Optional.of(new RespuestaSugerida(
+                2L, "Modo de uso", "Cómo usar tu producto", "Hola Valentina, esta es la guía.",
+                List.of("guia_modo_de_uso.pdf"))));
+
+        mockMvc.perform(get("/pqrs/10").param("usarSugerida", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hola Valentina, esta es la gu&iacute;a.")))
+                .andExpect(content().string(containsString("Se adjuntará automáticamente: guia_modo_de_uso.pdf")));
+    }
+
+    @Test
+    void laRespuestaSugeridaSeOfreceSinPrecargarNadaHastaQueElOperadorLaUsa() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(respuestaSugeridaService.sugerir(10L)).thenReturn(Optional.of(new RespuestaSugerida(
+                2L, "Modo de uso", "Cómo usar tu producto", "Hola Valentina, esta es la guía.",
+                List.of("guia_modo_de_uso.pdf"))));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(content().string(containsString("Usar respuesta sugerida")))
+                .andExpect(content().string(not(containsString("Hola Valentina, esta es la guía."))))
+                .andExpect(content().string(not(containsString("Se adjuntará automáticamente"))));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void responderConLaRespuestaSugeridaSumaLosArchivosDeLaPlantilla() throws Exception {
+        byte[] pdf = {'%', 'P', 'D', 'F', '-', '1'};
+        when(respuestaSugeridaService.archivosDePlantilla(2L))
+                .thenReturn(List.of(new ArchivoAdjunto("guia_modo_de_uso.pdf", pdf)));
+
+        mockMvc.perform(multipart("/pqrs/10/responder")
+                        .file(new MockMultipartFile("adjuntos", "foto.png", "image/png", new byte[] {1, 2}))
+                        .param("cuerpo", "Hola")
+                        .param("plantillaId", "2")
+                        .with(csrf()))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeOk", containsString("2 adjunto(s)")));
+
+        ArgumentCaptor<List<ArchivoAdjunto>> archivos = ArgumentCaptor.forClass(List.class);
+        verify(pqrsService).enviarRespuesta(eq(10L), eq(CORREO), any(), eq("Hola"), archivos.capture());
+        assertThat(archivos.getValue()).extracting(ArchivoAdjunto::nombre)
+                .containsExactly("foto.png", "guia_modo_de_uso.pdf");
     }
 
     private DetalleCaso detalle(boolean criticoSinAsignar, boolean puedeTomar, boolean puedeResponder, String motivo) {
