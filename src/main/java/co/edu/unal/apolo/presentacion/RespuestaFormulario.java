@@ -28,4 +28,26 @@ public class RespuestaFormulario {
     public void setCuerpo(String cuerpo) {
         this.cuerpo = cuerpo;
     }
+
+        /** Plantilla de la respuesta sugerida que el operador decidió usar (nulo si escribe el mensaje desde cero). */
+    private Long plantillaId;
+
+    /** El operador conserva los archivos de la plantilla como adjuntos de este mensaje. */
+    private boolean incluirArchivosPlantilla;
+
+    public Long getPlantillaId() {
+        return plantillaId;
+    }
+
+    public void setPlantillaId(Long plantillaId) {
+        this.plantillaId = plantillaId;
+    }
+
+    public boolean isIncluirArchivosPlantilla() {
+        return incluirArchivosPlantilla;
+    }
+
+    public void setIncluirArchivosPlantilla(boolean incluirArchivosPlantilla) {
+        this.incluirArchivosPlantilla = incluirArchivosPlantilla;
+    }
 }

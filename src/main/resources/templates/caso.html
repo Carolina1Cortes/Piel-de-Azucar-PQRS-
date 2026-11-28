@@ -88,8 +88,15 @@
 
     <h3>Responder a la persona cliente</h3>
     <p class="nota" th:if="${!caso.puedeResponder()}" th:text="${caso.motivoRespuestaBloqueada()}">Motivo</p>
+    <div class="sugerencia" th:if="${sugerida != null && caso.puedeResponder()}">
+        <span>
+            <strong>Respuesta sugerida:</strong> <span th:text="${sugerida.nombre()}">Modo de uso</span>
+        </span>
+        <a class="boton secundario" th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarSugerida=true)}">Usar respuesta sugerida</a>
+    </div>
     <form th:action="@{/pqrs/{id}/responder(id=${caso.pqrs().id})}" th:object="${formulario}" method="post"
           enctype="multipart/form-data" class="formulario">
+        <input type="hidden" th:field="*{plantillaId}">
         <label for="asunto">Asunto (opcional)</label>
         <input id="asunto" type="text" th:field="*{asunto}" th:disabled="${!caso.puedeResponder()}">
 
@@ -106,6 +113,8 @@
             Imágenes JPG o PNG y documentos PDF, hasta 5 archivos<span th:if="${caso.tamanoMaximoAdjuntos() != null}"
                 th:text="' y ' + ${caso.tamanoMaximoAdjuntos()} + ' en total por mensaje (' + ${caso.pqrs().canal.etiqueta} + ')'"> y 10 MB en total por mensaje (Gmail)</span>.
         </p>
+        <p class="nota" th:if="${formulario.plantillaId != null && sugerida != null && !#lists.isEmpty(sugerida.adjuntos())}"
+           th:text="'Se adjuntará automáticamente: ' + ${#strings.listJoin(sugerida.adjuntos(), ', ')}">Se adjuntará automáticamente: guia.pdf</p>
 
         <button class="boton" type="submit" th:disabled="${!caso.puedeResponder()}">Enviar respuesta</button>
     </form>

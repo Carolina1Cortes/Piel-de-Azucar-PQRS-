@@ -87,3 +87,6 @@ textarea:disabled, input:disabled select:disabled{ background:#eee; color:#888; 
     .datos { grid-template-columns:1fr; }
     .burbuja.saliente { margin-left:0; }
 }
+
+.sugerencia { display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; justify-content:space-between;
+              background:#f6f1fa; border:1px solid var(--linea); border-radius:8px; padding:.7rem 1rem; margin-bottom:.8rem; }

@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -53,6 +54,8 @@ import co.edu.unal.apolo.servicios.DetalleCaso.RegistroVista;
 import co.edu.unal.apolo.servicios.PqrsService;
 import co.edu.unal.apolo.servicios.RecursoNoEncontradoException;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
+import co.edu.unal.apolo.servicios.RespuestaSugerida;
+import co.edu.unal.apolo.servicios.RespuestaSugeridaService;
 
 @WebMvcTest(CasoController.class)
 @WithMockUser(username = "operador1@pieldeazucar.co")
@@ -65,6 +68,9 @@ class CasoControllerTest {
 
     @MockBean
     private PqrsService pqrsService;
+    
+    @MockBean
+    private RespuestaSugeridaService respuestaSugeridaService;
 
     @Test
     void unCasoCriticoSinAsignarMuestraElBannerYTieneElEnvioDeshabilitado() throws Exception {
