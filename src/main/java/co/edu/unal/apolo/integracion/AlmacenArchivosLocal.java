@@ -49,4 +49,17 @@ public class AlmacenArchivosLocal implements AlmacenArchivos {
             throw new UncheckedIOException("No se pudo leer el adjunto " + ruta, e);
         }
     }
+
+    @Override
+    public void borrar(String ruta) {
+        Path archivo = base.resolve(ruta).normalize();
+        if (!archivo.startsWith(base)) {
+            throw new IllegalArgumentException("Ruta de adjunto no permitida: " + ruta);
+        }
+        try {
+            Files.deleteIfExists(archivo);
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo borrar el adjunto " + ruta, e);
+        }
+    }
 }

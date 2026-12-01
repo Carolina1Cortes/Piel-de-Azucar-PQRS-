@@ -58,4 +58,31 @@ class AlmacenArchivosLocalTest {
         assertThatThrownBy(() -> almacen.leer("../../etc/passwd"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void borraUnArchivoGuardadoPorSuRutaRelativa() {
+        AlmacenArchivosLocal almacen = new AlmacenArchivosLocal(carpetaTemporal.toString());
+        String ruta = almacen.guardar("adjuntos/plantillas", "guia.pdf", new byte[] {'%', 'P', 'D', 'F', '-'});
+
+        almacen.borrar(ruta);
+
+        assertThat(carpetaTemporal.resolve(ruta)).doesNotExist();
+    }
+
+    @Test
+    void borrarUnArchivoQueYaNoExisteNoFalla() {
+        AlmacenArchivosLocal almacen = new AlmacenArchivosLocal(carpetaTemporal.toString());
+
+        almacen.borrar("adjuntos/plantillas/no_existe.pdf");
+
+        assertThat(carpetaTemporal.resolve("adjuntos/plantillas/no_existe.pdf")).doesNotExist();
+    }
+
+    @Test
+    void noPermiteBorrarFueraDeLaCarpetaBase() {
+        AlmacenArchivosLocal almacen = new AlmacenArchivosLocal(carpetaTemporal.toString());
+
+        assertThatThrownBy(() -> almacen.borrar("../../fuera.pdf"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
