@@ -1,6 +1,7 @@
 package co.edu.unal.apolo.presentacion;
 
 import java.security.Principal;
+import java.util.List;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -16,6 +17,7 @@ import jakarta.validation.Valid;
 
 import co.edu.unal.apolo.dominio.Categoria;
 import co.edu.unal.apolo.dominio.PlantillaRespuesta;
+import co.edu.unal.apolo.dominio.TipoConsulta;
 import co.edu.unal.apolo.dominio.VariablePlantilla;
 import co.edu.unal.apolo.servicios.PlantillaService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
@@ -35,6 +37,11 @@ public class PlantillaController {
     @ModelAttribute("categorias")
     public Categoria[] categorias() {
         return Categoria.values();
+    }
+
+    @ModelAttribute("tiposConsulta")
+    public List<TipoConsulta> tiposConsulta() {
+        return plantillaService.listarTiposConsulta();
     }
 
     @ModelAttribute("variables")
@@ -65,7 +72,7 @@ public class PlantillaController {
         if (!errores.hasErrors()) {
             try {
                 PlantillaRespuesta plantilla = plantillaService.crear(formulario.getNombre(), formulario.getCategoria(),
-                        formulario.getAsunto(), formulario.getCuerpo());
+                        formulario.getTipoConsultaId(), formulario.getAsunto(), formulario.getCuerpo());
                 redireccion.addFlashAttribute("mensajeOk", "Plantilla \"" + plantilla.getNombre() + "\" creada.");
                 return "redirect:/plantillas";
             } catch (ReglaNegocioException e) {
@@ -93,7 +100,8 @@ public class PlantillaController {
         if (!errores.hasErrors()) {
             try {
                 PlantillaRespuesta plantilla = plantillaService.actualizar(id, formulario.getNombre(),
-                        formulario.getCategoria(), formulario.getAsunto(), formulario.getCuerpo());
+                        formulario.getCategoria(), formulario.getTipoConsultaId(), formulario.getAsunto(),
+                        formulario.getCuerpo());
                 redireccion.addFlashAttribute("mensajeOk", "Plantilla \"" + plantilla.getNombre() + "\" actualizada.");
                 return "redirect:/plantillas";
             } catch (ReglaNegocioException e) {

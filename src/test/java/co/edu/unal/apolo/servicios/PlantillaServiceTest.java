@@ -17,27 +17,30 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import co.edu.unal.apolo.dominio.Categoria;
 import co.edu.unal.apolo.dominio.PlantillaRespuesta;
+import co.edu.unal.apolo.dominio.TipoConsulta;
 import co.edu.unal.apolo.persistencia.AdjuntoRepository;
 import co.edu.unal.apolo.persistencia.PlantillaRespuestaRepository;
+import co.edu.unal.apolo.persistencia.TipoConsultaRepository;
 
 @ExtendWith(MockitoExtension.class)
 class PlantillaServiceTest {
 
     @Mock private PlantillaRespuestaRepository plantillaRepository;
     @Mock private AdjuntoRepository adjuntoRepository;
+    @Mock private TipoConsultaRepository tipoConsultaRepository;
 
     private PlantillaService servicio;
 
     @BeforeEach
     void preparar() {
-        servicio = new PlantillaService(plantillaRepository, adjuntoRepository);
+        servicio = new PlantillaService(plantillaRepository, adjuntoRepository, tipoConsultaRepository);
     }
 
     @Test
     void creaUnaPlantillaActivaConTituloCategoriaYVariablesDinamicas() {
         when(plantillaRepository.save(any(PlantillaRespuesta.class))).thenAnswer(i -> i.getArgument(0));
 
-        PlantillaRespuesta plantilla = servicio.crear("  Devolución aceptada ", Categoria.CAMBIOS_DEVOLUCIONES,
+        PlantillaRespuesta plantilla = servicio.crear("  Devolución aceptada ", Categoria.CAMBIOS_DEVOLUCIONES, null,
                 " Tu devolución {radicado} ",
                 " Hola {nombre}, aceptamos tu devolución. Responderemos antes del {fecha_limite}. ");
 
@@ -50,7 +53,7 @@ class PlantillaServiceTest {
 
     @Test
     void rechazaUnaVariableQueNoExiste() {
-        assertThatThrownBy(() -> servicio.crear("Envío", Categoria.ENVIOS_ENTREGAS, "Asunto",
+        assertThatThrownBy(() -> servicio.crear("Envío", Categoria.ENVIOS_ENTREGAS, null, "Asunto",
                 "Hola {Nombre}, tu guía es {guia}"))
                 .isInstanceOf(ReglaNegocioException.class)
                 .hasMessageContaining("{Nombre}, {guia}")
@@ -61,7 +64,7 @@ class PlantillaServiceTest {
 
     @Test
     void rechazaUnaVariableDesconocidaEnElAsunto() {
-        assertThatThrownBy(() -> servicio.crear("Envío", Categoria.ENVIOS_ENTREGAS, "Tu pedido {pedido}",
+        assertThatThrownBy(() -> servicio.crear("Envío", Categoria.ENVIOS_ENTREGAS, null, "Tu pedido {pedido}",
                 "Hola {nombre}"))
                 .isInstanceOf(ReglaNegocioException.class)
                 .hasMessageStartingWith("El asunto usa variables que no existen: {pedido}");
@@ -69,13 +72,13 @@ class PlantillaServiceTest {
 
     @Test
     void exigeTituloCategoriaAsuntoYCuerpo() {
-        assertThatThrownBy(() -> servicio.crear(" ", Categoria.PEDIDOS, "A", "B"))
+        assertThatThrownBy(() -> servicio.crear(" ", Categoria.PEDIDOS, null, "A", "B"))
                 .hasMessage("El título de la plantilla es obligatorio");
-        assertThatThrownBy(() -> servicio.crear("T", null, "A", "B"))
+        assertThatThrownBy(() -> servicio.crear("T", null, null, "A", "B"))
                 .hasMessage("Debe elegir una categoría para la plantilla");
-        assertThatThrownBy(() -> servicio.crear("T", Categoria.PEDIDOS, null, "B"))
+        assertThatThrownBy(() -> servicio.crear("T", Categoria.PEDIDOS, null, null, "B"))
                 .hasMessage("El asunto de la plantilla es obligatorio");
-        assertThatThrownBy(() -> servicio.crear("T", Categoria.PEDIDOS, "A", ""))
+        assertThatThrownBy(() -> servicio.crear("T", Categoria.PEDIDOS, null, "A", ""))
                 .hasMessage("El cuerpo de la plantilla es obligatorio");
     }
 
@@ -87,12 +90,35 @@ class PlantillaServiceTest {
         when(plantillaRepository.findById(3L)).thenReturn(Optional.of(existente));
         when(plantillaRepository.save(existente)).thenReturn(existente);
 
-        PlantillaRespuesta actualizada = servicio.actualizar(3L, "Envío demorado", Categoria.ENVIOS_ENTREGAS,
+        PlantillaRespuesta actualizada = servicio.actualizar(3L, "Envío demorado", Categoria.ENVIOS_ENTREGAS, null,
                 "Sobre tu envío", "Hola {nombre}");
 
         assertThat(actualizada.getId()).isEqualTo(3L);
         assertThat(actualizada.getNombre()).isEqualTo("Envío demorado");
         assertThat(actualizada.getCategoria()).isEqualTo(Categoria.ENVIOS_ENTREGAS);
         assertThat(actualizada.isActiva()).isFalse();
+    }
+
+    @Test
+    void asociaLaPlantillaAlTipoDeConsultaParaQueSeSugieraEnEsosCasos() {
+        TipoConsulta tipo = new TipoConsulta();
+        tipo.setId(7L);
+        when(tipoConsultaRepository.findById(7L)).thenReturn(Optional.of(tipo));
+        when(plantillaRepository.save(any(PlantillaRespuesta.class))).thenAnswer(i -> i.getArgument(0));
+
+        PlantillaRespuesta plantilla = servicio.crear("Tiempo de entrega", Categoria.ENVIOS_ENTREGAS, 7L,
+                "Tu envío", "Hola {nombre}");
+
+        assertThat(plantilla.getTipoConsulta()).isSameAs(tipo);
+    }
+
+    @Test
+    void rechazaUnTipoDeConsultaQueNoExiste() {
+        when(tipoConsultaRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.crear("T", Categoria.PEDIDOS, 99L, "A", "B"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El tipo de consulta elegido no existe");
+        verify(plantillaRepository, never()).save(any());
     }
 }

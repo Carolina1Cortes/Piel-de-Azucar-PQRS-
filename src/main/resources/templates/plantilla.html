@@ -27,6 +27,13 @@
         </select>
         <p class="error-campo" th:if="${#fields.hasErrors('categoria')}" th:errors="*{categoria}">Error</p>
 
+        <label for="tipoConsultaId">Tipo de consulta (opcional)</label>
+        <select id="tipoConsultaId" th:field="*{tipoConsultaId}">
+            <option value="">Sin tipo de consulta</option>
+            <option th:each="t : ${tiposConsulta}" th:value="${t.id}" th:text="${t.descripcion}">¿Cuánto cuesta el envío?</option>
+        </select>
+        <p class="nota">La plantilla se sugiere a los agentes en los casos de este tipo de consulta.</p>
+
         <label for="asunto">Asunto</label>
         <input id="asunto" type="text" th:field="*{asunto}">
         <p class="error-campo" th:if="${#fields.hasErrors('asunto')}" th:errors="*{asunto}">Error</p>

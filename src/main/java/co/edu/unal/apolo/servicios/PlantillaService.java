@@ -14,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.edu.unal.apolo.dominio.Categoria;
 import co.edu.unal.apolo.dominio.PlantillaRespuesta;
+import co.edu.unal.apolo.dominio.TipoConsulta;
 import co.edu.unal.apolo.dominio.VariablePlantilla;
 import co.edu.unal.apolo.persistencia.AdjuntoRepository;
 import co.edu.unal.apolo.persistencia.PlantillaRespuestaRepository;
+import co.edu.unal.apolo.persistencia.TipoConsultaRepository;
 
 /**
  * Administración de las plantillas de respuesta (CU-05-HU-01). Solo el Líder de Servicio (rol Admin) llega aquí; la
@@ -34,10 +36,13 @@ public class PlantillaService {
 
     private final PlantillaRespuestaRepository plantillaRepository;
     private final AdjuntoRepository adjuntoRepository;
+    private final TipoConsultaRepository tipoConsultaRepository;
 
-    public PlantillaService(PlantillaRespuestaRepository plantillaRepository, AdjuntoRepository adjuntoRepository) {
+    public PlantillaService(PlantillaRespuestaRepository plantillaRepository, AdjuntoRepository adjuntoRepository,
+                            TipoConsultaRepository tipoConsultaRepository) {
         this.plantillaRepository = plantillaRepository;
         this.adjuntoRepository = adjuntoRepository;
+        this.tipoConsultaRepository = tipoConsultaRepository;
     }
 
     /** Todas las plantillas, agrupadas por categoría y luego por título. */
@@ -46,24 +51,35 @@ public class PlantillaService {
         return plantillaRepository.findAll(Sort.by("categoria", "nombre"));
     }
 
+    /** Tipos de consulta a los que se puede asociar una plantilla. */
+    @Transactional(readOnly = true)
+    public List<TipoConsulta> listarTiposConsulta() {
+        return tipoConsultaRepository.findAll(Sort.by("id"));
+    }
+
     @Transactional(readOnly = true)
     public PlantillaRespuesta obtener(Long id) {
         return buscar(id);
     }
 
-    /** Las plantillas nuevas quedan activas. */
+    /**
+     * Las plantillas nuevas quedan activas. El tipo de consulta es opcional: es lo que permite sugerir la plantilla
+     * en los casos de ese tipo.
+     */
     @Transactional
-    public PlantillaRespuesta crear(String nombre, Categoria categoria, String asunto, String cuerpo) {
+    public PlantillaRespuesta crear(String nombre, Categoria categoria, Long tipoConsultaId, String asunto,
+                                    String cuerpo) {
         PlantillaRespuesta plantilla = new PlantillaRespuesta();
         plantilla.setActiva(true);
-        aplicar(plantilla, nombre, categoria, asunto, cuerpo);
+        aplicar(plantilla, nombre, categoria, tipoConsultaId, asunto, cuerpo);
         return plantillaRepository.save(plantilla);
     }
 
     @Transactional
-    public PlantillaRespuesta actualizar(Long id, String nombre, Categoria categoria, String asunto, String cuerpo) {
+    public PlantillaRespuesta actualizar(Long id, String nombre, Categoria categoria, Long tipoConsultaId,
+                                         String asunto, String cuerpo) {
         PlantillaRespuesta plantilla = buscar(id);
-        aplicar(plantilla, nombre, categoria, asunto, cuerpo);
+        aplicar(plantilla, nombre, categoria, tipoConsultaId, asunto, cuerpo);
         return plantillaRepository.save(plantilla);
     }
 
@@ -75,8 +91,8 @@ public class PlantillaService {
         plantillaRepository.delete(plantilla);
     }
 
-    private void aplicar(PlantillaRespuesta plantilla, String nombre, Categoria categoria, String asunto,
-                         String cuerpo) {
+    private void aplicar(PlantillaRespuesta plantilla, String nombre, Categoria categoria, Long tipoConsultaId,
+                         String asunto, String cuerpo) {
         exigirTexto(nombre, "El título de la plantilla es obligatorio");
         if (categoria == null) {
             throw new ReglaNegocioException("Debe elegir una categoría para la plantilla");
@@ -85,9 +101,12 @@ public class PlantillaService {
         exigirTexto(cuerpo, "El cuerpo de la plantilla es obligatorio");
         exigirVariablesConocidas(asunto, "asunto");
         exigirVariablesConocidas(cuerpo, "cuerpo");
+        TipoConsulta tipoConsulta = tipoConsultaId == null ? null : tipoConsultaRepository.findById(tipoConsultaId)
+                .orElseThrow(() -> new ReglaNegocioException("El tipo de consulta elegido no existe"));
 
         plantilla.setNombre(nombre.strip());
         plantilla.setCategoria(categoria);
+        plantilla.setTipoConsulta(tipoConsulta);
         plantilla.setAsunto(asunto.strip());
         plantilla.setCuerpo(cuerpo.strip());
     }

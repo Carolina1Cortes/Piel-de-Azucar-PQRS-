@@ -17,6 +17,9 @@ public class PlantillaFormulario {
     @NotNull(message = "Elige una categoría")
     private Categoria categoria;
 
+    /** Opcional: sin tipo de consulta la plantilla no se sugiere en ningún caso. */
+    private Long tipoConsultaId;
+
     @NotBlank(message = "El asunto es obligatorio")
     @Size(max = 200, message = "El asunto no puede superar 200 caracteres")
     private String asunto;
@@ -30,6 +33,9 @@ public class PlantillaFormulario {
         PlantillaFormulario formulario = new PlantillaFormulario();
         formulario.setNombre(plantilla.getNombre());
         formulario.setCategoria(plantilla.getCategoria());
+        if (plantilla.getTipoConsulta() != null) {
+            formulario.setTipoConsultaId(plantilla.getTipoConsulta().getId());
+        }
         formulario.setAsunto(plantilla.getAsunto());
         formulario.setCuerpo(plantilla.getCuerpo());
         return formulario;
@@ -49,6 +55,14 @@ public class PlantillaFormulario {
 
     public void setCategoria(Categoria categoria) {
         this.categoria = categoria;
+    }
+
+    public Long getTipoConsultaId() {
+        return tipoConsultaId;
+    }
+
+    public void setTipoConsultaId(Long tipoConsultaId) {
+        this.tipoConsultaId = tipoConsultaId;
     }
 
     public String getAsunto() {
