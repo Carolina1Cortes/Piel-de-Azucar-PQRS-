@@ -32,6 +32,7 @@ a { color:var(--acento); }
                          color:var(--texto); text-decoration:none; font-size:.88rem; }
 .filtros a.activo { background:var(--acento); border-color:var(--acento); color:#fff; }
 .filtros .boton { margin-left:auto; }
+.filtros .boton + .boton { margin-left:0; }
 
 /* --- Plazo en días hábiles --- */
 .plazo { display:block; color:#777; font-size:.75rem; }
@@ -82,3 +83,11 @@ textarea:disabled, input:disabled select:disabled{ background:#eee; color:#888; 
     .datos { grid-template-columns:1fr; }
     .burbuja.saliente { margin-left:0; }
 }
+
+/* Plantillas de respuesta (CU-05-HU-01) */
+.tabla-plantillas td { white-space:normal; }
+.acciones { display:flex; gap:.4rem; align-items:center; white-space:nowrap; }
+.acciones form { margin:0; }
+.boton.peligro { background:#fff; color:#b3261e; border:1px solid #b3261e; }
+.variables { display:flex; gap:.4rem; flex-wrap:wrap; list-style:none; padding:0; margin:.2rem 0; }
+.variables code { background:#f4f1f6; padding:.1rem .4rem; border-radius:4px; }

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APOLO · Plantilla de respuesta</title>
+    <link rel="stylesheet" th:href="@{/css/apolo.css}">
+</head>
+<body>
+<header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
+<main>
+    <p><a th:href="@{/plantillas}">← Volver a las plantillas</a></p>
+    <h2 th:text="${plantillaId == null} ? 'Nueva plantilla' : 'Editar plantilla'">Nueva plantilla</h2>
+
+    <form th:action="${plantillaId == null} ? @{/plantillas} : @{/plantillas/{id}(id=${plantillaId})}"
+          th:object="${formulario}" method="post" class="formulario">
+        <div class="mensaje error" th:if="${#fields.hasGlobalErrors()}" th:each="e : ${#fields.globalErrors()}" th:text="${e}">Error</div>
+
+        <label for="nombre">Título</label>
+        <input id="nombre" type="text" th:field="*{nombre}">
+        <p class="error-campo" th:if="${#fields.hasErrors('nombre')}" th:errors="*{nombre}">Error</p>
+
+        <label for="categoria">Categoría</label>
+        <select id="categoria" th:field="*{categoria}">
+            <option value="">Elige una categoría…</option>
+            <option th:each="c : ${categorias}" th:value="${c}" th:text="${c.etiqueta}">Envíos y entregas</option>
+        </select>
+        <p class="error-campo" th:if="${#fields.hasErrors('categoria')}" th:errors="*{categoria}">Error</p>
+
+        <label for="asunto">Asunto</label>
+        <input id="asunto" type="text" th:field="*{asunto}">
+        <p class="error-campo" th:if="${#fields.hasErrors('asunto')}" th:errors="*{asunto}">Error</p>
+
+        <label for="cuerpo">Cuerpo</label>
+        <textarea id="cuerpo" rows="8" th:field="*{cuerpo}"></textarea>
+        <p class="error-campo" th:if="${#fields.hasErrors('cuerpo')}" th:errors="*{cuerpo}">Error</p>
+        <p class="nota">Variables dinámicas disponibles para el asunto y el cuerpo:</p>
+        <ul class="variables">
+            <li th:each="v : ${variables}"><code th:text="${v.marcador}">{nombre}</code>
+                <span class="nota" th:text="${v.etiqueta}">Nombre de la persona cliente</span></li>
+        </ul>
+
+        <button class="boton" type="submit">Guardar plantilla</button>
+    </form>
+</main>
+</body>
+</html>
