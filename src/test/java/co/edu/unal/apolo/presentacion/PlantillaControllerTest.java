@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import co.edu.unal.apolo.dominio.Categoria;
 import co.edu.unal.apolo.dominio.PlantillaRespuesta;
+import co.edu.unal.apolo.servicios.PlantillaAdjuntoService;
 import co.edu.unal.apolo.servicios.PlantillaService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 
@@ -34,6 +35,10 @@ class PlantillaControllerTest {
 
     @MockBean
     private PlantillaService plantillaService;
+
+    /** PlantillaController lo pide para mostrar los adjuntos al editar (CU-05-HU-02). */
+    @MockBean
+    private PlantillaAdjuntoService plantillaAdjuntoService;
 
     @Test
     void unaPlantillaValidaSeCreaYVuelveALaLista() throws Exception {

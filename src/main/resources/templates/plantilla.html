@@ -49,6 +49,30 @@
 
         <button class="boton" type="submit">Guardar plantilla</button>
     </form>
+
+    <section th:if="${plantillaId != null}">
+        <h3>Archivos adjuntos</h3>
+        <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
+        <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
+        <p class="nota">Se envían junto con la respuesta cuando un agente usa esta plantilla en un caso.</p>
+
+        <ul th:if="${!#lists.isEmpty(adjuntos)}">
+            <li th:each="a : ${adjuntos}">
+                <a th:href="@{/plantillas/{id}/adjuntos/{adjuntoId}(id=${plantillaId},adjuntoId=${a.id})}"
+                   th:text="${a.nombreArchivo}">guia_modo_de_uso.pdf</a>
+            </li>
+        </ul>
+        <p class="nota" th:if="${#lists.isEmpty(adjuntos)}">Esta plantilla todavía no tiene archivos.</p>
+
+        <form th:action="@{/plantillas/{id}/adjuntos(id=${plantillaId})}" method="post"
+              enctype="multipart/form-data" class="formulario">
+            <label for="archivo">Agregar un archivo</label>
+            <input id="archivo" type="file" name="archivo"
+                   accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+            <p class="nota">Imágenes JPG o PNG y documentos PDF, de hasta 5 MB cada uno.</p>
+            <button class="boton" type="submit">Subir archivo</button>
+        </form>
+    </section>
 </main>
 </body>
 </html>

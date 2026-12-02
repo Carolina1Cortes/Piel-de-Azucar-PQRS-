@@ -1,6 +1,9 @@
 package co.edu.unal.apolo.presentacion;
 
+import java.io.IOException;
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -10,14 +13,18 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import jakarta.validation.Valid;
 
 import co.edu.unal.apolo.dominio.CategoriaResolucion;
 import co.edu.unal.apolo.dominio.PasoProtocolo;
+import co.edu.unal.apolo.servicios.ArchivoAdjunto;
 import co.edu.unal.apolo.servicios.PqrsService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
+import co.edu.unal.apolo.servicios.RespuestaSugeridaService;
 
 /** Pantalla de un caso: ver la conversación, tomar el caso, completar el protocolo crítico, responder, resolver y agregar notas internas. Las reglas viven en PqrsService. */
 @Controller
@@ -25,13 +32,27 @@ import co.edu.unal.apolo.servicios.ReglaNegocioException;
 public class CasoController {
 
     private final PqrsService pqrsService;
+    private final RespuestaSugeridaService respuestaSugeridaService;
 
-    public CasoController(PqrsService pqrsService) {
+    public CasoController(PqrsService pqrsService, RespuestaSugeridaService respuestaSugeridaService) {
         this.pqrsService = pqrsService;
+        this.respuestaSugeridaService = respuestaSugeridaService;
     }
 
     @GetMapping("/{id}")
-    public String ver(@PathVariable Long id, Principal principal, Model model) {
+    public String ver(@PathVariable Long id,
+                      @RequestParam(name = "usarSugerida", defaultValue = "false") boolean usarSugerida,
+                      Principal principal, Model model) {
+        if (usarSugerida) {
+            respuestaSugeridaService.sugerir(id).ifPresent(sugerida -> {
+                RespuestaFormulario formulario = new RespuestaFormulario();
+                formulario.setAsunto(sugerida.asunto());
+                formulario.setCuerpo(sugerida.cuerpo());
+                formulario.setPlantillaId(sugerida.plantillaId());
+                formulario.setIncluirArchivosPlantilla(true);
+                model.addAttribute("formulario", formulario);
+            });
+        }
         cargarCaso(id, principal, model);
         return "caso";
     }
@@ -69,6 +90,7 @@ public class CasoController {
     public String responder(@PathVariable Long id,
                             @Valid @ModelAttribute("formulario") RespuestaFormulario formulario,
                             BindingResult errores,
+                            @RequestParam(name = "adjuntos", required = false) List<MultipartFile> adjuntos,
                             Principal principal,
                             Model model,
                             RedirectAttributes redireccion) {
@@ -77,8 +99,15 @@ public class CasoController {
             return "caso";
         }
         try {
-            pqrsService.enviarRespuesta(id, principal.getName(), formulario.getAsunto(), formulario.getCuerpo());
-            redireccion.addFlashAttribute("mensajeOk", "Respuesta enviada por el canal simulado.");
+            List<ArchivoAdjunto> archivos = archivosDe(adjuntos);
+            archivos.addAll(respuestaSugeridaService.archivosDePlantilla(formulario.getPlantillaId()));
+            pqrsService.enviarRespuesta(id, principal.getName(), formulario.getAsunto(), formulario.getCuerpo(),
+                    archivos);
+            redireccion.addFlashAttribute("mensajeOk", archivos.isEmpty()
+                    ? "Respuesta enviada por el canal simulado."
+                    : "Respuesta enviada por el canal simulado con " + archivos.size() + " adjunto(s).");
+        } catch (IOException e) {
+            redireccion.addFlashAttribute("mensajeError", "No se pudieron leer los adjuntos. Intenta de nuevo.");
         } catch (ReglaNegocioException e) {
             redireccion.addFlashAttribute("mensajeError", e.getMessage());
         }
@@ -125,10 +154,30 @@ public class CasoController {
         return "redirect:/pqrs/" + id;
     }
 
+    /**
+     * Convierte los archivos del formulario al tipo que entiende el servicio. Se ignora el campo vacío que envía el
+     * navegador cuando no se elige ningún archivo; un archivo elegido pero vacío sí pasa, y el servicio lo rechaza.
+     */
+    private List<ArchivoAdjunto> archivosDe(List<MultipartFile> adjuntos) throws IOException {
+        List<ArchivoAdjunto> archivos = new ArrayList<>();
+        if (adjuntos == null) {
+            return archivos;
+        }
+        for (MultipartFile adjunto : adjuntos) {
+            String nombre = adjunto.getOriginalFilename();
+            if (nombre == null || nombre.isBlank()) {
+                continue;
+            }
+            archivos.add(new ArchivoAdjunto(nombre, adjunto.getBytes()));
+        }
+        return archivos;
+    }
+
     /** Carga el caso y deja en el modelo los formularios (vacíos si no vienen ya con errores de validación). */
     private void cargarCaso(Long id, Principal principal, Model model) {
         model.addAttribute("caso", pqrsService.detalle(id, principal.getName()));
         model.addAttribute("usuario", principal.getName());
+        model.addAttribute("sugerida", respuestaSugeridaService.sugerir(id).orElse(null));
         if (!model.containsAttribute("formulario")) {
             model.addAttribute("formulario", new RespuestaFormulario());
         }

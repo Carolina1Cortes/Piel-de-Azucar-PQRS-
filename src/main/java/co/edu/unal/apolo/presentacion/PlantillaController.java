@@ -21,6 +21,7 @@ import co.edu.unal.apolo.dominio.Categoria;
 import co.edu.unal.apolo.dominio.PlantillaRespuesta;
 import co.edu.unal.apolo.dominio.TipoConsulta;
 import co.edu.unal.apolo.dominio.VariablePlantilla;
+import co.edu.unal.apolo.servicios.PlantillaAdjuntoService;
 import co.edu.unal.apolo.servicios.PlantillaService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 
@@ -30,9 +31,11 @@ import co.edu.unal.apolo.servicios.ReglaNegocioException;
 public class PlantillaController {
 
     private final PlantillaService plantillaService;
+    private final PlantillaAdjuntoService plantillaAdjuntoService;
 
-    public PlantillaController(PlantillaService plantillaService) {
+    public PlantillaController(PlantillaService plantillaService, PlantillaAdjuntoService plantillaAdjuntoService) {
         this.plantillaService = plantillaService;
+        this.plantillaAdjuntoService = plantillaAdjuntoService;
     }
 
     /** Opciones de los menús del formulario; se agregan al modelo de todas las respuestas de este controlador. */
@@ -151,6 +154,7 @@ public class PlantillaController {
 
     private void cargarVista(Long id, Principal principal, Model model) {
         model.addAttribute("plantillaId", id);
+        model.addAttribute("adjuntos", id == null ? List.of() : plantillaAdjuntoService.listar(id));
         model.addAttribute("usuario", principal.getName());
     }
 }
