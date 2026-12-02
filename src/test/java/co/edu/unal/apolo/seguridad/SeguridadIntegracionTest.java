@@ -1,9 +1,11 @@
 package co.edu.unal.apolo.seguridad;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** S1-03: sin sesión no se entra a ninguna pantalla y un operador bloqueado no puede ingresar. Usa los usuarios semilla. */
@@ -69,5 +72,30 @@ class SeguridadIntegracionTest {
         mockMvc.perform(formLogin("/login").user("nadie@pieldeazucar.co").password("apolo2026"))
                 .andExpect(unauthenticated())
                 .andExpect(redirectedUrl("/login?error"));
+    }
+
+    @Test
+    @WithMockUser(username = "operador1@pieldeazucar.co", roles = "OPERADOR")
+    void unOperadorNoPuedeVerNiModificarLasPlantillas() throws Exception {
+        for (String ruta : new String[] {"/plantillas", "/plantillas/nueva", "/plantillas/1"}) {
+            mockMvc.perform(get(ruta))
+                    .andExpect(status().isForbidden());
+        }
+        // Con token CSRF válido: el 403 se debe al rol, no a la falta de token.
+        for (String ruta : new String[] {"/plantillas", "/plantillas/1", "/plantillas/1/eliminar"}) {
+            mockMvc.perform(post(ruta).with(csrf())
+                            .param("nombre", "Plantilla")
+                            .param("categoria", "PEDIDOS")
+                            .param("asunto", "Asunto")
+                            .param("cuerpo", "Hola {nombre}"))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "paula@pieldeazucar.co", roles = "ADMIN")
+    void elLiderDeServicioAdministraLasPlantillas() throws Exception {
+        mockMvc.perform(get("/plantillas"))
+                .andExpect(status().isOk());
     }
 }

@@ -2,6 +2,8 @@ package co.edu.unal.apolo.dominio;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -18,8 +20,13 @@ public class PlantillaRespuesta {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Título que identifica la plantilla ante el equipo. */
     @Column(nullable = false, length = 150)
     private String nombre;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = true, length = 40)
+    private Categoria categoria;
 
     @Column(nullable = false, length = 200)
     private String asunto;
@@ -51,6 +58,14 @@ public class PlantillaRespuesta {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    public Categoria getCategoria() {
+        return categoria;
+    }
+
+    public void setCategoria(Categoria categoria) {
+        this.categoria = categoria;
     }
 
     public String getAsunto() {

@@ -67,11 +67,11 @@ MERGE INTO tipo_consulta (id, descripcion, categoria, prioridad_por_defecto, aut
     (36, '¿Cómo puedo enviar un testimonio sobre mi experiencia?', 'SUGERENCIAS_FELICITACIONES', 'BAJA', 'AUTOMATICA', NULL),
     (37, 'Por clasificar manualmente', 'POR_CLASIFICAR', 'MEDIA', 'ATENCION_HUMANA', NULL);
 
-MERGE INTO plantilla_respuesta (id, nombre, asunto, cuerpo, palabras_clave, tipo_consulta_id, activa) KEY (id) VALUES
-    (1, 'Estado de pedido', 'Estado de tu pedido en Piel de Azúcar', 'Hola {nombre}, gracias por escribirnos. Tu pedido está en proceso y te avisaremos apenas salga. Cualquier duda, estamos pendientes.', 'pedido,estado,orden', 1, TRUE),
-    (2, 'Modo de uso', 'Cómo usar tu producto', 'Hola {nombre}, te compartimos el modo de uso recomendado: aplica sobre el rostro limpio y seco, y complementa con protector solar durante el día.', 'uso,aplicar,rutina,modo', 11, TRUE),
-    (3, 'Solicitud de cambio o devolución', 'Tu solicitud de cambio o devolución', 'Hola {nombre}, recibimos tu solicitud. Para continuar, cuéntanos el número de pedido y envíanos una foto del producto.', 'cambio,devolucion,devolver', 22, TRUE),
-    (4, 'Agradecimiento por sugerencia o felicitación', '¡Gracias por escribirnos!', 'Hola {nombre}, gracias por tu mensaje. Lo compartiremos con todo el equipo de Piel de Azúcar.', 'gracias,felicitacion,sugerencia', 35, TRUE);
+MERGE INTO plantilla_respuesta (id, nombre, categoria, asunto, cuerpo, palabras_clave, tipo_consulta_id, activa) KEY (id) VALUES
+    (1, 'Estado de pedido', 'PEDIDOS', 'Estado de tu pedido en Piel de Azúcar', 'Hola {nombre}, gracias por escribirnos. Tu pedido está en proceso y te avisaremos apenas salga. Cualquier duda, estamos pendientes.', 'pedido,estado,orden', 1, TRUE),
+    (2, 'Modo de uso', 'PRODUCTOS_USO', 'Cómo usar tu producto', 'Hola {nombre}, te compartimos el modo de uso recomendado: aplica sobre el rostro limpio y seco, y complementa con protector solar durante el día.', 'uso,aplicar,rutina,modo', 11, TRUE),
+    (3, 'Solicitud de cambio o devolución', 'CAMBIOS_DEVOLUCIONES', 'Tu solicitud de cambio o devolución', 'Hola {nombre}, recibimos tu solicitud. Para continuar, cuéntanos el número de pedido y envíanos una foto del producto.', 'cambio,devolucion,devolver', 22, TRUE),
+    (4, 'Agradecimiento por sugerencia o felicitación', 'SUGERENCIAS_FELICITACIONES', '¡Gracias por escribirnos!', 'Hola {nombre}, gracias por tu mensaje. Lo compartiremos con todo el equipo de Piel de Azúcar.', 'gracias,felicitacion,sugerencia', 35, TRUE);
 
 MERGE INTO pqrs (id, id_externo, radicado, canal, fecha_llegada, asunto, estado, prioridad, fecha_limite, descripcion_solucion, fecha_resolucion, cliente_id, tipo_consulta_id, responsable_id, resuelta_por_id) KEY (id) VALUES
     (1, 'gmail-msg-001', 'PQRS-2026-000001', 'GMAIL', '2026-10-19 09:15:00', '¿Cuándo llega mi pedido #1042?', 'PENDIENTE', 'ALTA', '2026-11-10', NULL, NULL, 1, 2, NULL, NULL),

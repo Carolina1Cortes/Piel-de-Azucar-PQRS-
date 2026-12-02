@@ -20,6 +20,7 @@ El objetivo del incremento es permitir que un operador autenticado consulte un c
 - **Toma de casos:** asigna el caso al operador, cambia su estado a "En atención", habilita el envío de respuestas y registra la acción en la bitácora.
 - **Respuesta manual:** guarda el mensaje saliente en la conversación y lo entrega a `CanalSimulado`, que registra el envío en el log de la aplicación.
 - **Trazabilidad:** las acciones relevantes de atención quedan asociadas al caso mediante registros de bitácora. Todo cambio de estado de un caso deja un registro con fecha, usuario, acción y el cambio de estado (por ejemplo, "Pendiente → Atención inmediata").
+- **Plantillas de respuesta** (`/plantillas`, CU-05-HU-01): el Líder de Servicio (rol Admin) crea, edita y elimina plantillas con título, categoría (Envíos, Devoluciones, ...), un tipo de consulta opcional (el que permite sugerirla en los casos de ese tipo) y variables dinámicas (`{nombre}`, `{radicado}`, `{fecha_limite}`). Una variable mal escrita se rechaza al guardar. Las plantillas se leen siempre de la base de datos, sin caché.
 - **Notas internas:** el operador responsable (o un Admin) puede agregar notas al caso. Quedan solo en la bitácora, visibles para el equipo; nunca se envían ni aparecen en la conversación con la persona cliente. La regla de qué acciones exigen una nota está en `TipoAccion.exigeNotaInterna()` (hoy: resolver, escalar y la propia nota); esas acciones se rechazan si no traen nota.
 
 ## Cómo funciona el flujo de atención
@@ -88,7 +89,7 @@ La autenticación y el control de acceso se implementan con Spring Security.
 - Las operaciones de tomar y responder también comprueban que el operador no esté bloqueado. Por tanto, el bloqueo se vuelve a validar al ejecutar estas acciones, incluso si el usuario ya tenía una sesión iniciada.
 - Los formularios que modifican información utilizan protección CSRF.
 
-En el alcance actual, los roles existen para la autenticación, pero todavía no hay restricciones de lectura de casos por responsable o por rol: cualquier usuario autenticado puede consultar los casos.
+El módulo de plantillas de respuesta (`/plantillas`) es solo para el rol Admin (Líder de Servicio); un Operador recibe un error 403. Fuera de eso, todavía no hay restricciones de lectura de casos por responsable o por rol: cualquier usuario autenticado puede consultar los casos.
 
 ## Base de datos y persistencia
 
@@ -194,7 +195,7 @@ La suite contempla distintos niveles de prueba:
 | Integración | Autenticación, seguridad y flujos completos de atención. |
 | Aplicación | Verificación de que el contexto de Spring Boot inicia correctamente. |
 
-Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `EntradaSimuladaServiceTest`, `RepositoriosTest`, `InicioControllerTest`, `CasoControllerTest`, `SimuladorControllerTest`, `SeguridadIntegracionTest`, `FlujoCasoCriticoIntegracionTest` y `ApoloApplicationTests`.
+Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `EntradaSimuladaServiceTest`, `RepositoriosTest`, `InicioControllerTest`, `CasoControllerTest`, `SimuladorControllerTest`, `PlantillaServiceTest`, `PlantillaControllerTest`, `SeguridadIntegracionTest`, `FlujoCasoCriticoIntegracionTest` y `ApoloApplicationTests`.
 
 ## Datos de referencia y fuentes
 
@@ -221,6 +222,7 @@ El estado de las funcionalidades debe interpretarse según el incremento documen
 | Radicado y confirmación de recepción | Implementada |
 | Lista de chequeo del protocolo crítico | Implementada |
 | Clasificación automática por palabras clave (`ClasificacionService`) | Implementada como servicio (E5-07); falta conectarla al simulador (E5-08) |
+| Administración de plantillas de respuesta (solo Líder de Servicio) | Implementada (CU-05-HU-01) |
 | Sugerencia de plantillas por palabras clave | Pendiente |
 | Envío real mediante Gmail (`GmailCanal`) | Pendiente |
 | Escalar y delegar casos desde la interfaz | Pendiente |
@@ -231,7 +233,7 @@ El estado de las funcionalidades debe interpretarse según el incremento documen
 
 - **Clasificación manual en el simulador:** el tipo de consulta se selecciona en el formulario; `ClasificacionService` ya clasifica por palabras clave (columna `tipo_consulta.palabras_clave`, sin tildes ni mayúsculas, coincidencia por inicio de palabra) y deja el caso en "Por clasificar manualmente" si nada coincide, pero aún no está conectado al simulador. Las palabras clave de `data.sql` son provisionales y deben validarse con la dueña del negocio.
 - **Canal de mensajería (mock):** `CanalSimulado` es un mock: registra los envíos en el log y no se envían correos reales. Esto es una decisión del equipo (el envío real por Gmail se descartó por su complejidad), no un error. Las propiedades de Gmail presentes en la configuración no significan que el envío real esté implementado.
-- **Plantillas:** existen datos y entidades para plantillas de respuesta, pero todavía no se sugiere una plantilla automáticamente según palabras clave.
+- **Plantillas:** el Líder de Servicio ya las administra desde `/plantillas`, pero los agentes todavía no las usan: no se sugieren según palabras clave, no se eligen al responder un caso ni se reemplazan sus variables. Además, `data.sql` vuelve a cargar las plantillas semilla (ids 1 a 4) en cada arranque, así que las ediciones o eliminaciones de esas cuatro se pierden al reiniciar.
 - **Gestión de casos:** escalar y delegar casos desde la interfaz están fuera del alcance de este incremento. Resolver un caso ya es posible: exige categoría y nota interna, y en un caso crítico también el protocolo completo.
 - **Administración de operadores:** el bloqueo de usuarios está contemplado en la lógica, pero no existe una pantalla para administrarlo.
 - **Concurrencia:** todavía no hay control optimista de concurrencia para impedir que dos operadores tomen simultáneamente el mismo caso.
