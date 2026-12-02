@@ -48,8 +48,20 @@ public class PlantillaService {
     /** Todas las plantillas, agrupadas por categoría y luego por título. */
     @Transactional(readOnly = true)
     public List<PlantillaRespuesta> listar() {
-        return plantillaRepository.findAll(Sort.by("categoria", "nombre"));
+        return listar(null);
+}
+
+    /** Plantillas filtradas por estado: true solo las activas, false solo las inactivas, null todas. */
+    @Transactional(readOnly = true)
+    public List<PlantillaRespuesta> listar(Boolean activa) {
+        List<PlantillaRespuesta> plantillas = plantillaRepository.findAll(Sort.by("categoria", "nombre"));
+        if (activa == null) {
+            return plantillas;
     }
+    return plantillas.stream()
+            .filter(plantilla -> plantilla.isActiva() == activa)
+            .toList();
+}
 
     /** Tipos de consulta a los que se puede asociar una plantilla. */
     @Transactional(readOnly = true)
@@ -82,7 +94,26 @@ public class PlantillaService {
         aplicar(plantilla, nombre, categoria, tipoConsultaId, asunto, cuerpo);
         return plantillaRepository.save(plantilla);
     }
+    /** Oculta la plantilla a los agentes sin borrarla: el historial de los casos donde se usó queda intacto. */
+    @Transactional
+    public PlantillaRespuesta inactivar(Long id) {
+        return cambiarEstado(id, false);
+    }
 
+    /** Vuelve a dejar la plantilla disponible para los agentes. */
+    @Transactional
+    public PlantillaRespuesta reactivar(Long id) {
+        return cambiarEstado(id, true);
+    }   
+
+    private PlantillaRespuesta cambiarEstado(Long id, boolean activa) {
+        PlantillaRespuesta plantilla = buscar(id);
+        if (plantilla.isActiva() == activa) {
+            throw new ReglaNegocioException(activa ? "La plantilla ya está activa" : "La plantilla ya está inactiva");
+        }
+        plantilla.setActiva(activa);
+        return plantillaRepository.save(plantilla);
+    }
     /** Borra la plantilla junto con los registros de sus adjuntos (un adjunto no puede quedar sin dueño). */
     @Transactional
     public void eliminar(Long id) {

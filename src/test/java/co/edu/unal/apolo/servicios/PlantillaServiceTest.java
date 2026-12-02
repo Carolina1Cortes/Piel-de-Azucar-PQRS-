@@ -8,6 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.List;
+
+import org.springframework.data.domain.Sort;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,4 +124,72 @@ class PlantillaServiceTest {
                 .hasMessage("El tipo de consulta elegido no existe");
         verify(plantillaRepository, never()).save(any());
     }
+    @Test
+    void inactivaUnaPlantillaActivaSinBorrarla() {
+        PlantillaRespuesta existente = plantillaConEstado(3L, true);
+        when(plantillaRepository.findById(3L)).thenReturn(Optional.of(existente));
+        when(plantillaRepository.save(existente)).thenReturn(existente);
+
+        PlantillaRespuesta resultado = servicio.inactivar(3L);
+
+        assertThat(resultado.isActiva()).isFalse();
+        verify(plantillaRepository, never()).delete(any());
+    }
+
+     @Test
+     void reactivaUnaPlantillaInactiva() {
+         PlantillaRespuesta existente = plantillaConEstado(3L, false);
+         when(plantillaRepository.findById(3L)).thenReturn(Optional.of(existente));
+         when(plantillaRepository.save(existente)).thenReturn(existente);
+     
+         PlantillaRespuesta resultado = servicio.reactivar(3L);
+     
+         assertThat(resultado.isActiva()).isTrue();
+     }
+     
+     @Test
+     void rechazaInactivarUnaPlantillaQueYaEstaInactiva() {
+         when(plantillaRepository.findById(3L)).thenReturn(Optional.of(plantillaConEstado(3L, false)));
+     
+         assertThatThrownBy(() -> servicio.inactivar(3L))
+                 .isInstanceOf(ReglaNegocioException.class)
+                 .hasMessage("La plantilla ya está inactiva");
+         verify(plantillaRepository, never()).save(any());
+     }
+     
+     @Test
+     void rechazaReactivarUnaPlantillaQueYaEstaActiva() {
+         when(plantillaRepository.findById(3L)).thenReturn(Optional.of(plantillaConEstado(3L, true)));
+     
+         assertThatThrownBy(() -> servicio.reactivar(3L))
+                 .isInstanceOf(ReglaNegocioException.class)
+                 .hasMessage("La plantilla ya está activa");
+     }
+     
+     @Test
+     void noPuedeInactivarUnaPlantillaQueNoExiste() {
+         when(plantillaRepository.findById(99L)).thenReturn(Optional.empty());
+     
+         assertThatThrownBy(() -> servicio.inactivar(99L))
+                 .isInstanceOf(RecursoNoEncontradoException.class);
+     }
+     
+     @Test
+     void filtraElListadoSegunElEstado() {
+         PlantillaRespuesta activa = plantillaConEstado(1L, true);
+         PlantillaRespuesta inactiva = plantillaConEstado(2L, false);
+         when(plantillaRepository.findAll(any(Sort.class))).thenReturn(List.of(activa, inactiva));
+     
+         assertThat(servicio.listar(true)).containsExactly(activa);
+         assertThat(servicio.listar(false)).containsExactly(inactiva);
+         assertThat(servicio.listar(null)).containsExactly(activa, inactiva);
+     }
+     
+     private static PlantillaRespuesta plantillaConEstado(Long id, boolean activa) {
+         PlantillaRespuesta plantilla = new PlantillaRespuesta();
+         plantilla.setId(id);
+         plantilla.setNombre("Plantilla " + id);
+         plantilla.setActiva(activa);
+         return plantilla;
+     }
 }

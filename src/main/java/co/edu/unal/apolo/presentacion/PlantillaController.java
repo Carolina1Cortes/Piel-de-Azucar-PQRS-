@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
 
 import jakarta.validation.Valid;
 
@@ -50,8 +52,14 @@ public class PlantillaController {
     }
 
     @GetMapping
-    public String listar(Principal principal, Model model) {
-        model.addAttribute("plantillas", plantillaService.listar());
+    public String listar(@RequestParam(defaultValue = "todas") String estado, Principal principal, Model model) {
+        Boolean activa = switch (estado) {
+            case "activas" -> true;
+            case "inactivas" -> false;
+            default -> null;
+        };
+        model.addAttribute("plantillas", plantillaService.listar(activa));
+        model.addAttribute("estado", activa == null ? "todas" : estado);
         model.addAttribute("usuario", principal.getName());
         return "plantillas";
     }
@@ -112,6 +120,28 @@ public class PlantillaController {
         return "plantilla";
     }
 
+    @PostMapping("/{id}/inactivar")
+    public String inactivar(@PathVariable Long id, RedirectAttributes redireccion) {
+        try {
+            PlantillaRespuesta plantilla = plantillaService.inactivar(id);
+            redireccion.addFlashAttribute("mensajeOk",
+                    "Plantilla \"" + plantilla.getNombre() + "\" inactivada. Ya no se sugiere a los agentes.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/plantillas";
+    }
+
+    @PostMapping("/{id}/reactivar")
+    public String reactivar(@PathVariable Long id, RedirectAttributes redireccion) {
+        try {
+            PlantillaRespuesta plantilla = plantillaService.reactivar(id);
+            redireccion.addFlashAttribute("mensajeOk", "Plantilla \"" + plantilla.getNombre() + "\" reactivada.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/plantillas";
+    }
     @PostMapping("/{id}/eliminar")
     public String eliminar(@PathVariable Long id, RedirectAttributes redireccion) {
         plantillaService.eliminar(id);
