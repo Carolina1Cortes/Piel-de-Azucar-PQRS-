@@ -11,11 +11,15 @@
 <main>
     <p><a th:href="@{/}">← Volver a la bandeja</a></p>
     <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
+    <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
 
     <h2>Plantillas de respuesta</h2>
     <p class="nota">Solo el Líder de Servicio administra las plantillas.</p>
 
     <nav class="filtros">
+        <a class="boton secundario" th:href="@{/plantillas}">Todas</a>
+        <a class="boton secundario" th:href="@{/plantillas(estado='activas')}">Activas</a>
+        <a class="boton secundario" th:href="@{/plantillas(estado='inactivas')}">Inactivas</a>
         <a class="boton" th:href="@{/plantillas/nueva}">Nueva plantilla</a>
     </nav>
 
@@ -26,6 +30,7 @@
                 <th>Título</th>
                 <th>Categoría</th>
                 <th>Asunto</th>
+                <th>Estado</th>
                 <th>Acciones</th>
             </tr>
             </thead>
@@ -34,9 +39,16 @@
                 <td><a th:href="@{/plantillas/{id}(id=${p.id})}" th:text="${p.nombre}">Estado de pedido</a></td>
                 <td th:text="${p.categoria != null} ? ${p.categoria.etiqueta} : '—'">Pedidos</td>
                 <td th:text="${p.asunto}">Asunto</td>
+                <td th:text="${p.activa} ? 'Activa' : 'Inactiva'">Activa</td>
                 <td>
                     <div class="acciones">
                         <a class="boton secundario" th:href="@{/plantillas/{id}(id=${p.id})}">Editar</a>
+                        <form th:if="${p.activa}" th:action="@{/plantillas/{id}/inactivar(id=${p.id})}" method="post">
+                            <button class="boton secundario" type="submit">Inactivar</button>
+                        </form>
+                        <form th:unless="${p.activa}" th:action="@{/plantillas/{id}/reactivar(id=${p.id})}" method="post">
+                            <button class="boton secundario" type="submit">Reactivar</button>
+                        </form>
                         <form th:action="@{/plantillas/{id}/eliminar(id=${p.id})}" method="post"
                               onsubmit="return confirm('¿Eliminar esta plantilla? No se puede deshacer.');">
                             <button class="boton peligro" type="submit">Eliminar</button>
@@ -45,7 +57,7 @@
                 </td>
             </tr>
             <tr th:if="${#lists.isEmpty(plantillas)}">
-                <td colspan="4">Todavía no hay plantillas.</td>
+                <td colspan="5">Todavía no hay plantillas.</td>
             </tr>
             </tbody>
         </table>

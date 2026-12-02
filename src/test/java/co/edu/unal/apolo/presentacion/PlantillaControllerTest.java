@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,6 +81,43 @@ class PlantillaControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("plantilla"))
                 .andExpect(model().attributeHasErrors("formulario"));
+    }
+    @Test
+    void inactivarUnaPlantillaVuelveALaListaConUnMensaje() throws Exception {
+        when(plantillaService.inactivar(3L)).thenReturn(plantilla(3L));
+    
+        mockMvc.perform(post("/plantillas/3/inactivar").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/plantillas"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+    }
+    
+    @Test
+    void siLaPlantillaYaEstabaInactivaSeMuestraElError() throws Exception {
+        when(plantillaService.inactivar(3L)).thenThrow(new ReglaNegocioException("La plantilla ya está inactiva"));
+    
+        mockMvc.perform(post("/plantillas/3/inactivar").with(csrf()))
+                .andExpect(redirectedUrl("/plantillas"))
+                .andExpect(flash().attribute("mensajeError", "La plantilla ya está inactiva"));
+    }
+    
+    @Test
+    void reactivarUnaPlantillaVuelveALaListaConUnMensaje() throws Exception {
+        when(plantillaService.reactivar(3L)).thenReturn(plantilla(3L));
+    
+        mockMvc.perform(post("/plantillas/3/reactivar").with(csrf()))
+                .andExpect(redirectedUrl("/plantillas"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+    }
+    
+    @Test
+    void elListadoSePuedeFiltrarPorEstado() throws Exception {
+        mockMvc.perform(get("/plantillas").param("estado", "inactivas"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("plantillas"))
+                .andExpect(model().attribute("estado", "inactivas"));
+    
+        verify(plantillaService).listar(false);
     }
 
     private static PlantillaRespuesta plantilla(Long id) {
