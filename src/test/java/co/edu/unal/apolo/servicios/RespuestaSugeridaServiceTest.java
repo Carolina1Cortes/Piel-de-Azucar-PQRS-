@@ -2,6 +2,7 @@ package co.edu.unal.apolo.servicios;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -56,6 +57,50 @@ class RespuestaSugeridaServiceTest {
         assertThat(sugerida.plantillaId()).isEqualTo(2L);
         assertThat(sugerida.cuerpo()).isEqualTo("Hola Daniela, mira la guía.");
         assertThat(sugerida.adjuntos()).containsExactly("guia_modo_de_uso.pdf");
+    }
+
+    @Test
+    void reemplazaTodasLasVariablesEnElAsuntoYElCuerpo() {
+        Pqrs pqrs = caso(11L, "Daniela");
+        pqrs.setRadicado("PQRS-2026-0042");
+        pqrs.setFechaLimite(LocalDate.of(2026, 3, 9));
+        PlantillaRespuesta plantilla = plantilla(2L, true,
+                "Hola {nombre}, tu caso {radicado} se atiende antes del {fecha_limite}. Ref {radicado}.");
+        plantilla.setAsunto("Caso {radicado} de {nombre} ({fecha_limite})");
+        when(pqrsRepository.findByIdConDetalle(3L)).thenReturn(Optional.of(pqrs));
+        when(plantillaRepository.findByTipoConsultaId(11L)).thenReturn(List.of(plantilla));
+        when(adjuntoRepository.findByPlantillaId(2L)).thenReturn(List.of());
+
+        RespuestaSugerida sugerida = servicio.sugerir(3L).orElseThrow();
+
+        assertThat(sugerida.asunto()).isEqualTo("Caso PQRS-2026-0042 de Daniela (09/03/2026)");
+        assertThat(sugerida.cuerpo())
+                .isEqualTo("Hola Daniela, tu caso PQRS-2026-0042 se atiende antes del 09/03/2026. Ref PQRS-2026-0042.");
+    }
+
+    @Test
+    void losValoresDelCasoNoSeVuelvenAInterpretarComoVariables() {
+        Pqrs pqrs = caso(11L, "{radicado} $1 \\");
+        pqrs.setRadicado("{fecha_limite}");
+        pqrs.setFechaLimite(LocalDate.of(2026, 3, 9));
+        when(pqrsRepository.findByIdConDetalle(3L)).thenReturn(Optional.of(pqrs));
+        when(plantillaRepository.findByTipoConsultaId(11L))
+                .thenReturn(List.of(plantilla(2L, true, "{nombre} / {radicado} / {otra}")));
+        when(adjuntoRepository.findByPlantillaId(2L)).thenReturn(List.of());
+
+        assertThat(servicio.sugerir(3L).orElseThrow().cuerpo())
+                .isEqualTo("{radicado} $1 \\ / {fecha_limite} / {otra}");
+    }
+
+    @Test
+    void sinDatoEnElCasoLaVariableQuedaTalCual() {
+        when(pqrsRepository.findByIdConDetalle(3L)).thenReturn(Optional.of(caso(11L, "Daniela")));
+        when(plantillaRepository.findByTipoConsultaId(11L))
+                .thenReturn(List.of(plantilla(2L, true, "Hola {nombre}, caso {radicado} hasta {fecha_limite}")));
+        when(adjuntoRepository.findByPlantillaId(2L)).thenReturn(List.of());
+
+        assertThat(servicio.sugerir(3L).orElseThrow().cuerpo())
+                .isEqualTo("Hola Daniela, caso {radicado} hasta {fecha_limite}");
     }
 
     @Test
