@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -74,6 +75,13 @@ public class Pqrs {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "resuelta_por_id", nullable = true)
     private Usuario resueltaPor;
+
+    // CU-03-HU-07: control optimista de concurrencia. Si dos operadores cargan el mismo
+    // caso y ambos lo guardan, el segundo flush choca y Spring lanza
+    // ObjectOptimisticLockingFailureException (la traduce ManejadorErrores a un mensaje claro).
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     public Long getId() {
         return id;
@@ -201,5 +209,13 @@ public class Pqrs {
 
     public void setResueltaPor(Usuario resueltaPor) {
         this.resueltaPor = resueltaPor;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public void setVersion(long version) {
+        this.version = version;
     }
 }
