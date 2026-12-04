@@ -439,7 +439,7 @@ class CasoControllerTest {
         mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Plantillas sugeridas por las palabras clave")))
-                .andExpect(content().string(containsString("Reacci&oacute;n adversa")))
+                .andExpect(content().string(containsString("Reacción adversa")))
                 .andExpect(content().string(containsString("Modo de uso")))
                 .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=7")))
                 .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=3")));
