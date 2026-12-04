@@ -65,7 +65,8 @@ public class RecepcionCorreoService {
      * operador) se respeta ese tipo; si es {@code null}, se clasifica automáticamente por palabras clave. El
      * {@code idExterno} es opcional: si trae texto (entrada real por Gmail, es el Message-ID) se usa tal cual
      * como {@code id_externo} de la PQRS; si es {@code null} o en blanco (camino del simulador) se genera uno
-     * propio con el prefijo "simulado-".
+     * propio con el prefijo "simulado-". Ese mismo Message-ID real se guarda ademas en {@code referenciaHilo}
+     * (CU-02-HU-03) para responder en el mismo hilo de Gmail; el simulador no tiene hilo real y lo deja null.
      */
     @Transactional
     public Pqrs recibir(String nombreCliente, String correoCliente, String asunto, String cuerpo,
@@ -95,6 +96,11 @@ public class RecepcionCorreoService {
         LocalDateTime ahora = LocalDateTime.now(reloj);
         Pqrs pqrs = new Pqrs();
         pqrs.setIdExterno(StringUtils.hasText(idExterno) ? idExterno : "simulado-" + UUID.randomUUID());
+        // CU-02-HU-03: solo el flujo IMAP (idExterno = Message-ID real) deja referencia del hilo para responder
+        // en el mismo hilo de Gmail; el simulador (idExterno null/blanco) no tiene hilo real, queda en null.
+        if (StringUtils.hasText(idExterno)) {
+            pqrs.setReferenciaHilo(idExterno);
+        }
         pqrs.setCanal(Canal.GMAIL);
         pqrs.setFechaLlegada(ahora);
         pqrs.setAsunto(asunto.strip());
