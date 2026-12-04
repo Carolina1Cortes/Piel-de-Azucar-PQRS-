@@ -18,7 +18,8 @@ El objetivo del incremento es permitir que un operador autenticado consulte un c
 - **Cálculo de plazos:** calcula la fecha límite de 15 días hábiles, excluyendo sábados, domingos y los festivos registrados en la tabla `festivo`.
 - **Atención de casos críticos:** cuando un caso crítico no tiene responsable, se muestra el aviso "Automatización pausada" y se bloquea el formulario de respuesta hasta que un operador lo tome.
 - **Toma de casos:** asigna el caso al operador, cambia su estado a "En atención", habilita el envío de respuestas y registra la acción en la bitácora.
-- **Respuesta manual:** guarda el mensaje saliente en la conversación y lo entrega a `CanalSimulado`, que registra el envío en el log de la aplicación.
+- **Respuesta manual con adjuntos** (CU-02-HU-02): guarda el mensaje saliente en la conversación y lo entrega a `CanalSimulado`, que registra el envío en el log de la aplicación. El operador puede adjuntar hasta 5 archivos JPG, PNG o PDF; se validan por tipo y por el tamaño máximo configurado para el canal antes de enviarlos (`AdjuntoService`).
+- **Respuesta sugerida desde plantilla** (CU-02-HU-02): si el tipo de consulta del caso tiene una plantilla activa, el operador puede precargar el asunto y el cuerpo con las variables ya reemplazadas (`{nombre}`, `{radicado}`, `{fecha_limite}`) y adjuntar los archivos de esa plantilla (por ejemplo, una guía de uso), que viajan con la respuesta y pasan por las mismas validaciones de adjuntos (`RespuestaSugeridaService`).
 - **Trazabilidad:** las acciones relevantes de atención quedan asociadas al caso mediante registros de bitácora. Todo cambio de estado de un caso deja un registro con fecha, usuario, acción y el cambio de estado (por ejemplo, "Pendiente → Atención inmediata").
 - **Plantillas de respuesta** (`/plantillas`, CU-05-HU-01): el Líder de Servicio (rol Admin) crea, edita y elimina plantillas con título, categoría (Envíos, Devoluciones, ...), un tipo de consulta opcional (el que permite sugerirla en los casos de ese tipo) y variables dinámicas (`{nombre}`, `{radicado}`, `{fecha_limite}`). Una variable mal escrita se rechaza al guardar. Las plantillas se leen siempre de la base de datos, sin caché.
 - **Notas internas:** el operador responsable (o un Admin) puede agregar notas al caso. Quedan solo en la bitácora, visibles para el equipo; nunca se envían ni aparecen en la conversación con la persona cliente. La regla de qué acciones exigen una nota está en `TipoAccion.exigeNotaInterna()` (hoy: resolver, escalar y la propia nota); esas acciones se rechazan si no traen nota.
@@ -114,7 +115,7 @@ Estas credenciales son únicamente para el entorno de desarrollo y demostración
 
 ## Requisitos
 
-- **JDK 21**.
+- **JDK 21**. En local debe instalarse por separado. En GitHub Codespaces lo instala el devcontainer (`.devcontainer/devcontainer.json`); Codespaces no lo trae por defecto.
 - No es necesario instalar Maven ni un servidor de base de datos: el proyecto incluye Maven Wrapper y utiliza H2.
 - La primera ejecución necesita conexión a internet para descargar Maven y las dependencias. Una vez descargadas, la aplicación puede ejecutarse localmente sin servicios externos.
 
@@ -123,6 +124,8 @@ Estas credenciales son únicamente para el entorno de desarrollo y demostración
 Clona el repositorio y entra en la carpeta del proyecto. Hay dos formas de ejecutar la aplicación.
 
 ### Opción A: en local (VS Code con JDK 21)
+
+Instala el JDK 21 por tu cuenta (en local no se usa el devcontainer) y ejecuta:
 
 ```bash
 ./mvnw spring-boot:run          # Linux / macOS
@@ -133,8 +136,10 @@ Abre <http://localhost:8080> en el navegador.
 
 ### Opción B: en GitHub Codespaces
 
-1. Abre el repositorio en un Codespace nuevo (el JDK 21 ya viene instalado).
-2. En la terminal ejecuta `./mvnw spring-boot:run`.
+> Codespaces **no trae JDK 21 por defecto**. Este repositorio incluye `.devcontainer/devcontainer.json`, que instala el JDK 21 (Amazon Corretto) al crear el Codespace, así que no hace falta instalarlo a mano.
+
+1. Abre el repositorio en un Codespace nuevo y espera a que termine de construirse el contenedor (el devcontainer instala el JDK 21).
+2. En la terminal ejecuta `./mvnw spring-boot:run`. Para comprobar la versión de Java, usa `java -version` (debe ser 21).
 3. Cuando arranque, abre la pestaña **Puertos** de VS Code y haz clic en la URL pública del puerto `8080`. Esa URL (del tipo `https://<nombre>-8080.app.github.dev`) es la dirección de la aplicación en Codespaces: **`localhost:8080` no funciona desde tu navegador en Codespaces**.
 4. Inicia sesión con uno de los [usuarios de prueba](#usuarios-de-prueba).
 
@@ -185,6 +190,10 @@ JaCoCo exige al menos un **80 % de cobertura de líneas en el paquete `servicios
 target/site/jacoco/index.html
 ```
 
+### Integración continua
+
+Cada Pull Request dirigido a `main` ejecuta `./mvnw verify` con JDK 21 mediante GitHub Actions (`.github/workflows/ci.yml`). Así, la verificación y la regla de cobertura se comprueban automáticamente antes de fusionar.
+
 La suite contempla distintos niveles de prueba:
 
 | Tipo | Alcance |
@@ -195,7 +204,7 @@ La suite contempla distintos niveles de prueba:
 | Integración | Autenticación, seguridad y flujos completos de atención. |
 | Aplicación | Verificación de que el contexto de Spring Boot inicia correctamente. |
 
-Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `EntradaSimuladaServiceTest`, `RepositoriosTest`, `InicioControllerTest`, `CasoControllerTest`, `SimuladorControllerTest`, `PlantillaServiceTest`, `PlantillaControllerTest`, `SeguridadIntegracionTest`, `FlujoCasoCriticoIntegracionTest` y `ApoloApplicationTests`.
+Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `EntradaSimuladaServiceTest`, `AdjuntoServiceTest`, `RespuestaSugeridaServiceTest`, `ClasificacionServiceTest`, `RepositoriosTest`, `InicioControllerTest`, `CasoControllerTest`, `SimuladorControllerTest`, `PlantillaServiceTest`, `PlantillaControllerTest`, `PlantillaAdjuntoControllerTest`, `SeguridadIntegracionTest`, `FlujoCasoCriticoIntegracionTest` y `ApoloApplicationTests`.
 
 ## Datos de referencia y fuentes
 
@@ -216,6 +225,8 @@ El estado de las funcionalidades debe interpretarse según el incremento documen
 | Bandeja con filtros Todos / Críticos | Implementada |
 | Toma y autoasignación de casos | Implementada |
 | Respuesta mediante canal simulado | Implementada |
+| Adjuntos en la respuesta (JPG, PNG o PDF; máximo 5, validados por tipo y tamaño) | Implementada (CU-02-HU-02) |
+| Respuesta sugerida desde la plantilla activa del tipo de consulta (texto y adjuntos) | Implementada (CU-02-HU-02) |
 | Registro de acciones en bitácora | Implementado |
 | Bitácora de cada cambio de estado (fecha, usuario, acción y cambio de estado) | Implementada (tomar y resolver un caso pasan por el mismo mecanismo; escalar y delegar lo usarán cuando existan en la interfaz) |
 | Notas internas (solo equipo, no visibles para la persona cliente) | Implementadas: se pueden agregar en cualquier momento y son obligatorias al resolver un caso; escalar las exigirá cuando exista en la interfaz |
@@ -223,7 +234,7 @@ El estado de las funcionalidades debe interpretarse según el incremento documen
 | Lista de chequeo del protocolo crítico | Implementada |
 | Clasificación automática por palabras clave (`ClasificacionService`) | Implementada como servicio (E5-07); falta conectarla al simulador (E5-08) |
 | Administración de plantillas de respuesta (solo Líder de Servicio) | Implementada (CU-05-HU-01) |
-| Sugerencia de plantillas por palabras clave | Pendiente |
+| Sugerencia de plantillas por palabras clave del correo | Pendiente (M7) |
 | Envío real mediante Gmail (`GmailCanal`) | Pendiente |
 | Escalar y delegar casos desde la interfaz | Pendiente |
 | Resolver casos desde la interfaz (categoría y nota interna obligatorias) | Implementada (E5-13) |
@@ -233,7 +244,7 @@ El estado de las funcionalidades debe interpretarse según el incremento documen
 
 - **Clasificación manual en el simulador:** el tipo de consulta se selecciona en el formulario; `ClasificacionService` ya clasifica por palabras clave (columna `tipo_consulta.palabras_clave`, sin tildes ni mayúsculas, coincidencia por inicio de palabra) y deja el caso en "Por clasificar manualmente" si nada coincide, pero aún no está conectado al simulador. Las palabras clave de `data.sql` son provisionales y deben validarse con la dueña del negocio.
 - **Canal de mensajería (mock):** `CanalSimulado` es un mock: registra los envíos en el log y no se envían correos reales. Esto es una decisión del equipo (el envío real por Gmail se descartó por su complejidad), no un error. Las propiedades de Gmail presentes en la configuración no significan que el envío real esté implementado.
-- **Plantillas:** el Líder de Servicio ya las administra desde `/plantillas`, pero los agentes todavía no las usan: no se sugieren según palabras clave, no se eligen al responder un caso ni se reemplazan sus variables. Además, `data.sql` vuelve a cargar las plantillas semilla (ids 1 a 4) en cada arranque, así que las ediciones o eliminaciones de esas cuatro se pierden al reiniciar.
+- **Plantillas:** el Líder de Servicio las administra desde `/plantillas` y, al responder un caso, el operador ya puede precargar la plantilla activa del tipo de consulta con sus variables reemplazadas y sus adjuntos (respuesta sugerida, CU-02-HU-02). Todavía falta sugerirlas según las palabras clave del correo (M7, CU-05-HU-03). Además, `data.sql` vuelve a cargar las plantillas semilla (ids 1 a 4) en cada arranque, así que las ediciones o eliminaciones de esas cuatro se pierden al reiniciar (M3).
 - **Gestión de casos:** escalar y delegar casos desde la interfaz están fuera del alcance de este incremento. Resolver un caso ya es posible: exige categoría y nota interna, y en un caso crítico también el protocolo completo.
 - **Administración de operadores:** el bloqueo de usuarios está contemplado en la lógica, pero no existe una pantalla para administrarlo.
 - **Concurrencia:** todavía no hay control optimista de concurrencia para impedir que dos operadores tomen simultáneamente el mismo caso.
@@ -260,7 +271,7 @@ Nunca subas credenciales al repositorio. Para configuraciones locales, utiliza u
 
 Consultar [`docs/BACKLOG_SPRINT_1.md`](docs/BACKLOG_SPRINT_1.md) y el tablero del equipo: <https://github.com/users/Carolina1Cortes/projects/1/views/1>.
 
-Entre las funcionalidades previstas para incrementos posteriores están la clasificación automática, la sugerencia de plantillas, la integración real con Gmail, la administración de operadores y las acciones de escalar, delegar y resolver casos.
+Entre las funcionalidades previstas para incrementos posteriores están conectar la clasificación automática al simulador, la sugerencia de plantillas por palabras clave del correo, la integración real con Gmail, la administración de operadores y las acciones de escalar y delegar casos.
 
 ## Convenciones del equipo
 
