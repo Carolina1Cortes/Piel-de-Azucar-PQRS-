@@ -12,13 +12,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.integracion.CorreoEntrante;
@@ -27,11 +25,14 @@ import co.edu.unal.apolo.persistencia.PqrsRepository;
 
 /**
  * Pruebas de {@link RecepcionImapService} con Mockito (sin Spring). Mockean el puerto {@link LectorCorreo}, el
- * servicio de recepcion de M4 y el repositorio, para comprobar la dedup por Message-ID, el recorte del cuerpo y
- * la sobrescritura del id_externo con el Message-ID real. Ninguna abre una conexion real.
+ * servicio de recepcion de M4 y el repositorio, para comprobar la dedup por Message-ID, el recorte del cuerpo,
+ * el paso del Message-ID real como id_externo, la confirmacion de lectura tras el exito y el filtro de
+ * remitentes automaticos. Ninguna abre una conexion real.
  */
 @ExtendWith(MockitoExtension.class)
 class RecepcionImapServiceTest {
+
+    private static final String CUENTA_GMAIL = "buzon@gmail.com";
 
     @Mock
     private LectorCorreo lectorCorreo;
@@ -42,39 +43,71 @@ class RecepcionImapServiceTest {
     @Mock
     private PqrsRepository pqrsRepository;
 
-    @InjectMocks
     private RecepcionImapService recepcionImapService;
 
     private Pqrs pqrs;
 
     @BeforeEach
-    void prepararPqrs() {
+    void preparar() {
+        recepcionImapService = new RecepcionImapService(lectorCorreo, recepcionCorreoService, pqrsRepository,
+                CUENTA_GMAIL);
         pqrs = new Pqrs();
         pqrs.setId(1000L);
-        pqrs.setIdExterno("simulado-abc");
+        pqrs.setIdExterno("<msg-1@gmail.com>");
+    }
+
+    private CorreoEntrante correoNormal(String messageId, String nombre, String correo, String asunto,
+            String cuerpo) {
+        return new CorreoEntrante(messageId, nombre, correo, asunto, cuerpo, null, null);
     }
 
     @Test
-    void creaLaPqrsYFijaElMessageIdRealEnElIdExterno() {
-        CorreoEntrante correo = new CorreoEntrante("<msg-1@gmail.com>", "Ana", "ana@correo.com",
+    void creaLaPqrsPasandoElMessageIdComoIdExternoYSinSegundoSave() {
+        CorreoEntrante correo = correoNormal("<msg-1@gmail.com>", "Ana", "ana@correo.com",
                 "Mi pedido no llego", "Hola, mi pedido no ha llegado.");
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
         when(pqrsRepository.existsByIdExterno("<msg-1@gmail.com>")).thenReturn(false);
-        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull()))
-                .thenReturn(pqrs);
+        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
+                anyString())).thenReturn(pqrs);
 
         recepcionImapService.procesarCorreosNuevos();
 
         verify(recepcionCorreoService).recibir("Ana", "ana@correo.com", "Mi pedido no llego",
-                "Hola, mi pedido no ha llegado.", null);
-        ArgumentCaptor<Pqrs> captor = ArgumentCaptor.forClass(Pqrs.class);
-        verify(pqrsRepository).save(captor.capture());
-        assertThat(captor.getValue().getIdExterno()).isEqualTo("<msg-1@gmail.com>");
+                "Hola, mi pedido no ha llegado.", null, "<msg-1@gmail.com>");
+        verify(pqrsRepository, never()).save(any(Pqrs.class));
     }
 
     @Test
-    void saltaElCorreoCuyoMessageIdYaExiste() {
-        CorreoEntrante correo = new CorreoEntrante("<msg-dup@gmail.com>", "Ana", "ana@correo.com",
+    void confirmaLaLecturaTrasCrearLaPqrsConExito() {
+        CorreoEntrante correo = correoNormal("<msg-ok@gmail.com>", "Ana", "ana@correo.com",
+                "Asunto", "Cuerpo");
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+        when(pqrsRepository.existsByIdExterno("<msg-ok@gmail.com>")).thenReturn(false);
+        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
+                anyString())).thenReturn(pqrs);
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verify(lectorCorreo).confirmarProcesado(correo);
+    }
+
+    @Test
+    void noConfirmaLaLecturaSiRecibirLanzaExcepcion() {
+        CorreoEntrante correo = correoNormal("<msg-falla@gmail.com>", "Ana", "ana@correo.com",
+                "Asunto", "Cuerpo");
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+        when(pqrsRepository.existsByIdExterno("<msg-falla@gmail.com>")).thenReturn(false);
+        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
+                anyString())).thenThrow(new RuntimeException("fallo al crear la PQRS"));
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verify(lectorCorreo, never()).confirmarProcesado(any(CorreoEntrante.class));
+    }
+
+    @Test
+    void saltaElCorreoCuyoMessageIdYaExisteYLoMarcaLeido() {
+        CorreoEntrante correo = correoNormal("<msg-dup@gmail.com>", "Ana", "ana@correo.com",
                 "Asunto", "Cuerpo");
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
         when(pqrsRepository.existsByIdExterno("<msg-dup@gmail.com>")).thenReturn(true);
@@ -82,57 +115,58 @@ class RecepcionImapServiceTest {
         recepcionImapService.procesarCorreosNuevos();
 
         verify(recepcionCorreoService, never()).recibir(anyString(), anyString(), anyString(), anyString(),
-                anyLong());
+                any(), anyString());
         verify(pqrsRepository, never()).save(any(Pqrs.class));
+        verify(lectorCorreo).confirmarProcesado(correo);
     }
 
     @Test
     void recortaElCuerpoDeMasDe4000CaracteresAntesDeRecibir() {
         String cuerpoLargo = "a".repeat(4500);
-        CorreoEntrante correo = new CorreoEntrante("<msg-largo@gmail.com>", "Ana", "ana@correo.com",
+        CorreoEntrante correo = correoNormal("<msg-largo@gmail.com>", "Ana", "ana@correo.com",
                 "Asunto", cuerpoLargo);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
         when(pqrsRepository.existsByIdExterno(anyString())).thenReturn(false);
-        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull()))
-                .thenReturn(pqrs);
+        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
+                anyString())).thenReturn(pqrs);
 
         recepcionImapService.procesarCorreosNuevos();
 
         ArgumentCaptor<String> cuerpoCaptor = ArgumentCaptor.forClass(String.class);
         verify(recepcionCorreoService).recibir(anyString(), anyString(), anyString(), cuerpoCaptor.capture(),
-                isNull());
+                isNull(), anyString());
         assertThat(cuerpoCaptor.getValue()).hasSize(4000);
     }
 
     @Test
     void noRecortaElCuerpoCorto() {
         String cuerpoCorto = "Solo unas lineas.";
-        CorreoEntrante correo = new CorreoEntrante("<msg-corto@gmail.com>", "Ana", "ana@correo.com",
+        CorreoEntrante correo = correoNormal("<msg-corto@gmail.com>", "Ana", "ana@correo.com",
                 "Asunto", cuerpoCorto);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
         when(pqrsRepository.existsByIdExterno(anyString())).thenReturn(false);
-        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull()))
-                .thenReturn(pqrs);
+        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
+                anyString())).thenReturn(pqrs);
 
         recepcionImapService.procesarCorreosNuevos();
 
-        verify(recepcionCorreoService).recibir(anyString(), anyString(), anyString(), eq(cuerpoCorto), isNull());
+        verify(recepcionCorreoService).recibir(anyString(), anyString(), anyString(), eq(cuerpoCorto), isNull(),
+                anyString());
     }
 
     @Test
-    void registraYNoPropagaLaViolacionDelUniquePorCarrera() {
-        CorreoEntrante correo = new CorreoEntrante("<msg-carrera@gmail.com>", "Ana", "ana@correo.com",
+    void confirmaLaLecturaCuandoRecibirFallaPorCarreraDelUnique() {
+        CorreoEntrante correo = correoNormal("<msg-carrera@gmail.com>", "Ana", "ana@correo.com",
                 "Asunto", "Cuerpo");
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
         when(pqrsRepository.existsByIdExterno(anyString())).thenReturn(false);
-        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull()))
-                .thenReturn(pqrs);
-        when(pqrsRepository.save(any(Pqrs.class)))
-                .thenThrow(new DataIntegrityViolationException("uq_pqrs_id_externo"));
+        when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
+                anyString()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq_pqrs_id_externo"));
 
         recepcionImapService.procesarCorreosNuevos();
 
-        verify(pqrsRepository).save(any(Pqrs.class));
+        verify(lectorCorreo).confirmarProcesado(correo);
     }
 
     @Test
@@ -142,7 +176,95 @@ class RecepcionImapServiceTest {
         recepcionImapService.procesarCorreosNuevos();
 
         verify(recepcionCorreoService, never()).recibir(anyString(), anyString(), anyString(), anyString(),
-                anyLong());
+                anyLong(), anyString());
+        verify(lectorCorreo, never()).confirmarProcesado(any(CorreoEntrante.class));
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoConAutoSubmittedDistintoDeNo() {
+        CorreoEntrante correo = new CorreoEntrante("<msg-auto@gmail.com>", "Sistema", "sistema@correo.com",
+                "Asunto", "Cuerpo", "auto-replied", null);
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verificarOmitidoComoAutomatico(correo);
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoConPrecedenceBulk() {
+        verificarPrecedenceAutomatica("bulk");
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoConPrecedenceList() {
+        verificarPrecedenceAutomatica("list");
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoConPrecedenceJunk() {
+        verificarPrecedenceAutomatica("junk");
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoDeMailerDaemon() {
+        CorreoEntrante correo = new CorreoEntrante("<msg-md@gmail.com>", "Mail Delivery System",
+                "mailer-daemon@googlemail.com", "Returned mail", "No se pudo entregar", null, null);
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verificarOmitidoComoAutomatico(correo);
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoDeNoReply() {
+        CorreoEntrante correo = new CorreoEntrante("<msg-nr@gmail.com>", "Notificaciones",
+                "no-reply@tienda.com", "Tu pedido", "Gracias por tu compra", null, null);
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verificarOmitidoComoAutomatico(correo);
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoDeNoreplySinGuion() {
+        CorreoEntrante correo = new CorreoEntrante("<msg-nr2@gmail.com>", "Notificaciones",
+                "noreply@tienda.com", "Tu pedido", "Gracias por tu compra", null, null);
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verificarOmitidoComoAutomatico(correo);
+    }
+
+    @Test
+    void omiteYMarcaLeidoElCorreoDeLaPropiaCuentaDeGmail() {
+        CorreoEntrante correo = new CorreoEntrante("<msg-propio@gmail.com>", "Apolo",
+                "  Buzon@Gmail.com ", "Reenvio", "Copia a mi mismo", null, null);
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verificarOmitidoComoAutomatico(correo);
+    }
+
+    private void verificarPrecedenceAutomatica(String precedence) {
+        CorreoEntrante correo = new CorreoEntrante("<msg-" + precedence + "@gmail.com>", "Boletin",
+                "boletin@correo.com", "Novedades", "Cuerpo", null, precedence);
+        when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
+
+        recepcionImapService.procesarCorreosNuevos();
+
+        verificarOmitidoComoAutomatico(correo);
+    }
+
+    private void verificarOmitidoComoAutomatico(CorreoEntrante correo) {
+        verify(recepcionCorreoService, never()).recibir(anyString(), anyString(), anyString(), anyString(),
+                any(), anyString());
+        verify(pqrsRepository, never()).existsByIdExterno(anyString());
         verify(pqrsRepository, never()).save(any(Pqrs.class));
+        verify(lectorCorreo).confirmarProcesado(correo);
     }
 }
