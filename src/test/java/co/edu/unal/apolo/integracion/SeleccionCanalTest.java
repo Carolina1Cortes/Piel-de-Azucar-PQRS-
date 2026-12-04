@@ -16,11 +16,16 @@ import co.edu.unal.apolo.configuracion.AdjuntosPropiedades;
 
 /**
  * Prueba de selección de beans del puerto {@link CanalMensajeria} sin levantar la aplicación completa.
- * Mecanismo: con {@code @ConditionalOnProperty} las condiciones solo se evalúan cuando los beans se registran
+ * Mecanismo: con {@code @Conditional} las condiciones solo se evalúan cuando los beans se registran
  * vía {@code @Configuration}/{@code @Bean} o {@code @ComponentScan}, nunca con {@code withBean}. Por eso se importa
  * una {@link ConfiguracionCanales} que importa CanalSimulado y GmailCanal (así se evalúan sus condiciones);
  * los colaboradores de GmailCanal (JavaMailSender, AlmacenArchivos, AdjuntosPropiedades) se aportan como beans
  * de prueba (mocks o instancias) para que el contexto arranque sin salir a la red.
+ * <p>
+ * Cubre las cuatro filas del interruptor (todas con un único bean de {@link CanalMensajeria}): usuario ausente,
+ * vacío o solo con espacios => solo {@link CanalSimulado}; usuario no vacío => solo {@link GmailCanal}. Como
+ * {@link CanalSimulado} usa {@link UsuarioGmailNoConfigurado} (el negado exacto de {@link UsuarioGmailConfigurado}),
+ * en la cuarta fila sí se apaga y no coexiste con {@link GmailCanal}.
  */
 class SeleccionCanalTest {
 
@@ -64,7 +69,7 @@ class SeleccionCanalTest {
     }
 
     /**
-     * Importa CanalSimulado y GmailCanal como clases de componente (así Spring evalúa su {@code @ConditionalOnProperty})
+     * Importa CanalSimulado y GmailCanal como clases de componente (así Spring evalúa sus {@code @Conditional})
      * y aporta los colaboradores que GmailCanal necesita, todos como mocks o instancias de prueba (nunca abren red).
      */
     @Configuration(proxyBeanMethods = false)
