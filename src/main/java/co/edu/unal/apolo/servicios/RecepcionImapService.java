@@ -2,6 +2,7 @@ package co.edu.unal.apolo.servicios;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ import co.edu.unal.apolo.persistencia.PqrsRepository;
  * imprimen la clave ni el cuerpo completo del correo.
  */
 @Service
+@ConditionalOnProperty(prefix = "apolo.gmail.lector", name = "activo", havingValue = "true")
 public class RecepcionImapService {
 
     private static final Logger LOG = LoggerFactory.getLogger(RecepcionImapService.class);
