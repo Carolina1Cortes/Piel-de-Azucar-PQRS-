@@ -46,6 +46,15 @@ class SeleccionCanalTest {
     }
 
     @Test
+    void conUsuarioDeGmailEnBlancoSoloQuedaElCanalSimulado() {
+        runner.withPropertyValues("apolo.gmail.usuario=   ").run(contexto -> {
+            assertThat(contexto).hasSingleBean(CanalMensajeria.class);
+            assertThat(contexto).hasSingleBean(CanalSimulado.class);
+            assertThat(contexto).doesNotHaveBean(GmailCanal.class);
+        });
+    }
+
+    @Test
     void conUsuarioDeGmailNoVacioSoloQuedaGmailCanal() {
         runner.withPropertyValues("apolo.gmail.usuario=prueba@correo.com").run(contexto -> {
             assertThat(contexto).hasSingleBean(CanalMensajeria.class);

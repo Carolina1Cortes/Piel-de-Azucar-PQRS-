@@ -108,6 +108,17 @@ class GmailCanalTest {
     }
 
     @Test
+    void rechazaElEnvioSiElClienteDeLaPqrsNoTieneCorreo() {
+        Mensaje mensaje = mensajeDePrueba("Asunto", "Cuerpo");
+        mensaje.getPqrs().getCliente().setCorreo(null);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> gmailCanal.enviar(mensaje, List.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no tiene correo");
+        verify(javaMailSender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
     void nuncaAbreUnaConexionReal() {
         Mensaje mensaje = mensajeDePrueba("Asunto", "Cuerpo");
 
