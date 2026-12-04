@@ -26,6 +26,11 @@ public class Pqrs {
     @Column(nullable = true, length = 255)
     private String idExterno;
 
+    // CU-02-HU-03: Message-ID del correo entrante de Gmail, usado para responder en el mismo hilo
+    // (In-Reply-To / References). Solo lo fija el flujo IMAP con el Message-ID real; el simulador lo deja null.
+    @Column(name = "referencia_hilo", nullable = true, length = 255)
+    private String referenciaHilo;
+
     @Column(nullable = true, length = 30)
     private String radicado;
 
@@ -97,6 +102,14 @@ public class Pqrs {
 
     public void setIdExterno(String idExterno) {
         this.idExterno = idExterno;
+    }
+
+    public String getReferenciaHilo() {
+        return referenciaHilo;
+    }
+
+    public void setReferenciaHilo(String referenciaHilo) {
+        this.referenciaHilo = referenciaHilo;
     }
 
     public String getRadicado() {
