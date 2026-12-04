@@ -172,6 +172,40 @@ public class CasoController {
         return "redirect:/pqrs/" + id;
     }
 
+    @PostMapping("/{id}/escalar")
+    public String escalar(@PathVariable Long id,
+                          @Valid @ModelAttribute("escalarFormulario") EscalarFormulario escalarFormulario,
+                          BindingResult errores,
+                          Principal principal,
+                          Model model,
+                          RedirectAttributes redireccion) {
+        if (errores.hasErrors()) {
+            cargarCaso(id, principal, model);
+            return "caso";
+        }
+        try {
+            pqrsService.escalarCaso(id, principal.getName(), escalarFormulario.getNota());
+            redireccion.addFlashAttribute("mensajeOk", "Caso escalado.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/pqrs/" + id;
+    }
+
+    @PostMapping("/{id}/delegar")
+    public String delegar(@PathVariable Long id,
+                          @RequestParam("operadorDestinoId") Long operadorDestinoId,
+                          Principal principal,
+                          RedirectAttributes redireccion) {
+        try {
+            pqrsService.delegarCaso(id, principal.getName(), operadorDestinoId);
+            redireccion.addFlashAttribute("mensajeOk", "Caso delegado.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/pqrs/" + id;
+    }
+
     /**
      * Convierte los archivos del formulario al tipo que entiende el servicio. Se ignora el campo vacío que envía el
      * navegador cuando no se elige ningún archivo; un archivo elegido pero vacío sí pasa, y el servicio lo rechaza.
@@ -205,6 +239,9 @@ public class CasoController {
         }
         if (!model.containsAttribute("notaFormulario")) {
             model.addAttribute("notaFormulario", new NotaInternaFormulario());
+        }
+        if (!model.containsAttribute("escalarFormulario")) {
+            model.addAttribute("escalarFormulario", new EscalarFormulario());
         }
     }
 }

@@ -141,6 +141,29 @@
         <button class="boton" type="submit" th:disabled="${!caso.puedeAgregarNota()}">Guardar nota</button>
     </form>
 
+    <h3>Escalar caso</h3>
+    <p class="nota">Pasa el caso a "Escalada". Requiere una nota interna que explique por qué se escala.</p>
+    <p class="nota" th:if="${!caso.puedeEscalar()}" th:text="${caso.motivoEscalarBloqueado()}">Motivo</p>
+    <form th:action="@{/pqrs/{id}/escalar(id=${caso.pqrs().id})}" th:object="${escalarFormulario}" method="post" class="formulario">
+        <label for="notaEscalar">Nota interna</label>
+        <textarea id="notaEscalar" rows="3" th:field="*{nota}" th:disabled="${!caso.puedeEscalar()}"></textarea>
+        <p class="error-campo" th:if="${#fields.hasErrors('nota')}" th:errors="*{nota}">Error</p>
+
+        <button class="boton" type="submit" th:disabled="${!caso.puedeEscalar()}">Escalar caso</button>
+    </form>
+
+    <h3>Delegar caso</h3>
+    <p class="nota">Reasigna el caso a otro operador no bloqueado. Lo deja en estado "Delegada".</p>
+    <p class="nota" th:if="${!caso.puedeDelegar()}" th:text="${caso.motivoDelegarBloqueado()}">Motivo</p>
+    <form th:action="@{/pqrs/{id}/delegar(id=${caso.pqrs().id})}" method="post" class="formulario" th:if="${caso.puedeDelegar()}">
+        <label for="operadorDestinoId">Operador destino</label>
+        <select id="operadorDestinoId" name="operadorDestinoId">
+            <option th:each="o : ${caso.operadoresDestino()}" th:value="${o.id()}" th:text="${o.nombre()}">Operador</option>
+        </select>
+
+        <button class="boton" type="submit">Delegar caso</button>
+    </form>
+
     <th:block th:if="${caso.resolucion() != null}">
         <h3>Resolución</h3>
         <dl class="datos">
