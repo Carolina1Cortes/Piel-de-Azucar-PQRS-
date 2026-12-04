@@ -2,7 +2,6 @@ package co.edu.unal.apolo.presentacion;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /** Datos del formulario que simula la llegada de un correo de una persona cliente. */
@@ -25,7 +24,6 @@ public class CorreoSimuladoFormulario {
     @Size(max = 4000, message = "El mensaje no puede superar 4000 caracteres")
     private String cuerpo;
 
-    @NotNull(message = "Elige un tipo de consulta")
     private Long tipoConsultaId;
 
     public String getNombre() {
