@@ -15,3 +15,6 @@ inclusion: always
 
 ## Dependencias nuevas
 Solo se agrega una dependencia si la tarea del plan la nombra. Usar la versión que administra el parent de Spring Boot (sin fijar versión) y avisar en el PR.
+
+## JDK 21 obligatorio
+Antes de compilar o probar ejecuta `java -version`. Si no es 21 (por ejemplo, 25), las pruebas con Mockito fallan por el entorno, no por el código: instala JDK 21 y repite. No modifiques pruebas ni dependencias por ese error.
