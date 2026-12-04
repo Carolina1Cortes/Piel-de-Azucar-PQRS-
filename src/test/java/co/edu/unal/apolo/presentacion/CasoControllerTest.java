@@ -93,12 +93,18 @@ class CasoControllerTest {
     void unCasoTomadoNoMuestraElBannerYHabilitaElEnvio() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
 
-        mockMvc.perform(get("/pqrs/10"))
+        String html = mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("Automatización pausada"))))
                 .andExpect(content().string(not(containsString("Tomar caso"))))
-                .andExpect(content().string(not(containsString("disabled"))))
-                .andExpect(content().string(containsString("Enviar respuesta")));
+                .andExpect(content().string(containsString("Enviar respuesta")))
+                .andReturn().getResponse().getContentAsString();
+
+        // El formulario de respuesta (y solo ese) debe quedar habilitado para un caso tomado.
+        // No afirmamos sobre todo el documento porque hay otras secciones (escalar/delegar)
+        // que legítimamente pueden estar deshabilitadas.
+        assertThat(tag(html, "id=\"cuerpo\"")).doesNotContain("disabled");
+        assertThat(boton(html, "Enviar respuesta")).doesNotContain("disabled");
     }
 
     @Test
@@ -362,12 +368,16 @@ class CasoControllerTest {
     void elCasoMuestraElFormularioDeNotaHabilitadoYAvisaQueEsInterna() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
 
-        mockMvc.perform(get("/pqrs/10"))
+        String html = mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Solo la ve el equipo")))
                 .andExpect(content().string(containsString("/pqrs/10/notas")))
                 .andExpect(content().string(containsString("Guardar nota")))
-                .andExpect(content().string(not(containsString("disabled"))));
+                .andReturn().getResponse().getContentAsString();
+
+        // El formulario de nota interna (y solo ese) debe quedar habilitado para un caso tomado.
+        assertThat(tag(html, "id=\"notaInterna\"")).doesNotContain("disabled");
+        assertThat(boton(html, "Guardar nota")).doesNotContain("disabled");
     }
 
     @Test
@@ -490,6 +500,27 @@ class CasoControllerTest {
 
     private DetalleCaso detalle(boolean criticoSinAsignar, boolean puedeTomar, boolean puedeResponder, String motivo) {
         return detalle(criticoSinAsignar, puedeTomar, puedeResponder, motivo, null);
+    }
+
+    // Devuelve la etiqueta HTML (desde '<' hasta '>') que contiene el marcador indicado,
+    // para poder afirmar sobre un control concreto en vez de sobre todo el documento.
+    private String tag(String html, String marcador) {
+        int pos = html.indexOf(marcador);
+        assertThat(pos).as("marcador '%s' presente en el HTML", marcador).isGreaterThanOrEqualTo(0);
+        int inicio = html.lastIndexOf('<', pos);
+        int fin = html.indexOf('>', pos);
+        assertThat(inicio).isGreaterThanOrEqualTo(0);
+        assertThat(fin).isGreaterThan(inicio);
+        return html.substring(inicio, fin + 1);
+    }
+
+    // Devuelve la etiqueta <button> cuyo contenido es la etiqueta indicada.
+    private String boton(String html, String etiqueta) {
+        int textoPos = html.indexOf(">" + etiqueta + "</button>");
+        assertThat(textoPos).as("botón '%s' presente en el HTML", etiqueta).isGreaterThanOrEqualTo(0);
+        int inicio = html.lastIndexOf("<button", textoPos);
+        assertThat(inicio).isGreaterThanOrEqualTo(0);
+        return html.substring(inicio, textoPos + 1);
     }
 
     @Test
