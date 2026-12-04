@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,6 +25,7 @@ import co.edu.unal.apolo.dominio.PasoProtocolo;
 import co.edu.unal.apolo.servicios.ArchivoAdjunto;
 import co.edu.unal.apolo.servicios.PqrsService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
+import co.edu.unal.apolo.servicios.RespuestaSugerida;
 import co.edu.unal.apolo.servicios.RespuestaSugeridaService;
 
 /** Pantalla de un caso: ver la conversación, tomar el caso, completar el protocolo crítico, responder, resolver y agregar notas internas. Las reglas viven en PqrsService. */
@@ -42,9 +44,10 @@ public class CasoController {
     @GetMapping("/{id}")
     public String ver(@PathVariable Long id,
                       @RequestParam(name = "usarSugerida", defaultValue = "false") boolean usarSugerida,
+                      @RequestParam(name = "plantillaId", required = false) Long plantillaId,
                       Principal principal, Model model) {
         if (usarSugerida) {
-            respuestaSugeridaService.sugerir(id).ifPresent(sugerida -> {
+            sugerenciaParaPrecargar(id, plantillaId).ifPresent(sugerida -> {
                 RespuestaFormulario formulario = new RespuestaFormulario();
                 formulario.setAsunto(sugerida.asunto());
                 formulario.setCuerpo(sugerida.cuerpo());
@@ -55,6 +58,19 @@ public class CasoController {
         }
         cargarCaso(id, principal, model);
         return "caso";
+    }
+
+    /**
+     * La sugerencia que se precarga al pulsar "Usar": si viene {@code plantillaId}, la plantilla sugerida por
+     * palabras clave con ese id; si no, la sugerencia por tipo de consulta del caso.
+     */
+    private Optional<RespuestaSugerida> sugerenciaParaPrecargar(Long id, Long plantillaId) {
+        if (plantillaId != null) {
+            return respuestaSugeridaService.sugerirPorPalabrasClave(id).stream()
+                    .filter(sugerida -> plantillaId.equals(sugerida.plantillaId()))
+                    .findFirst();
+        }
+        return respuestaSugeridaService.sugerir(id);
     }
 
     /** Las categorías del menú de "Resolver caso"; se agregan al modelo de todas las respuestas de este controlador. */
@@ -178,6 +194,7 @@ public class CasoController {
         model.addAttribute("caso", pqrsService.detalle(id, principal.getName()));
         model.addAttribute("usuario", principal.getName());
         model.addAttribute("sugerida", respuestaSugeridaService.sugerir(id).orElse(null));
+        model.addAttribute("sugeridasPorPalabrasClave", respuestaSugeridaService.sugerirPorPalabrasClave(id));
         if (!model.containsAttribute("formulario")) {
             model.addAttribute("formulario", new RespuestaFormulario());
         }
