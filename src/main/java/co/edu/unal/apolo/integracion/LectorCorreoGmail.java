@@ -22,19 +22,27 @@ import jakarta.mail.Session;
 import jakarta.mail.Store;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.search.FlagTerm;
+import jakarta.mail.search.MessageIDTerm;
 
 /**
  * Adaptador que lee correos no vistos de Gmail por IMAP (CU-01-HU-03) y los entrega como
  * {@link CorreoEntrante}. Es el unico tipo de la capa de integracion que importa Jakarta Mail; no tiene reglas
- * de negocio (ni dedup ni recorte): eso lo decide el servicio de la capa de servicios.
+ * de negocio (ni dedup, ni recorte, ni filtro de remitentes automaticos): eso lo decide la capa de servicios.
  * Solo existe como bean cuando {@code apolo.gmail.lector.activo=true}; apagado por defecto, de modo que la
- * aplicacion arranca sin conectarse a Gmail. Los logs nunca imprimen la clave ni el cuerpo completo del correo.
+ * aplicacion arranca sin conectarse a Gmail.
+ * <p>
+ * La lectura es en dos fases: {@link #leerNoVistos()} solo lee (no marca SEEN) y
+ * {@link #confirmarProcesado(CorreoEntrante)} marca SEEN por Message-ID despues de que el servicio proceso el
+ * correo con exito, para no perder correos si el proceso falla. Los logs nunca imprimen la clave ni el cuerpo
+ * completo del correo.
  */
 @Component
 @ConditionalOnProperty(prefix = "apolo.gmail.lector", name = "activo", havingValue = "true")
 public class LectorCorreoGmail implements LectorCorreo {
 
     private static final Logger LOG = LoggerFactory.getLogger(LectorCorreoGmail.class);
+    private static final String ASUNTO_VACIO = "(Sin asunto)";
+    private static final String CUERPO_VACIO = "(Mensaje sin texto)";
 
     private final String usuario;
     private final String clave;
@@ -66,14 +74,13 @@ public class LectorCorreoGmail implements LectorCorreo {
         try {
             store = abrirStore();
             bandeja = store.getFolder(carpeta);
-            bandeja.open(Folder.READ_WRITE);
+            bandeja.open(Folder.READ_ONLY);
             Message[] mensajes = bandeja.search(new FlagTerm(new Flags(Flags.Flag.SEEN), false));
             LOG.info("[IMAP] {} correo(s) no visto(s) en la carpeta {}", mensajes.length, carpeta);
             for (Message mensaje : mensajes) {
                 CorreoEntrante correo = extraerCorreo(mensaje);
                 if (correo != null) {
                     correos.add(correo);
-                    mensaje.setFlag(Flags.Flag.SEEN, true);
                 }
             }
         } catch (MessagingException e) {
@@ -82,6 +89,47 @@ public class LectorCorreoGmail implements LectorCorreo {
             cerrar(bandeja, store);
         }
         return correos;
+    }
+
+    @Override
+    public void confirmarProcesado(CorreoEntrante correo) {
+        if (correo == null || !StringUtils.hasText(correo.messageId())) {
+            LOG.warn("[IMAP] No se puede confirmar la lectura de un correo sin Message-ID");
+            return;
+        }
+        marcarLeido(correo.messageId());
+    }
+
+    /**
+     * Reabre la bandeja en modo lectura/escritura, busca el correo por su Message-ID
+     * ({@link MessageIDTerm}) y lo marca como visto (SEEN). Protegido para probarlo con mocks. Si el correo no
+     * aparece, deja un aviso en el log. Cierra siempre carpeta y conexion.
+     */
+    protected void marcarLeido(String messageId) {
+        if (!StringUtils.hasText(usuario)) {
+            LOG.warn("[IMAP] Lector activo pero sin usuario de Gmail configurado; no se confirma lectura");
+            return;
+        }
+        Store store = null;
+        Folder bandeja = null;
+        try {
+            store = abrirStore();
+            bandeja = store.getFolder(carpeta);
+            bandeja.open(Folder.READ_WRITE);
+            Message[] encontrados = bandeja.search(new MessageIDTerm(messageId));
+            if (encontrados.length == 0) {
+                LOG.warn("[IMAP] No se encontro el correo {} para marcarlo como leido", messageId);
+                return;
+            }
+            for (Message mensaje : encontrados) {
+                mensaje.setFlag(Flags.Flag.SEEN, true);
+            }
+            LOG.info("[IMAP] Correo {} marcado como leido", messageId);
+        } catch (MessagingException e) {
+            LOG.error("[IMAP] No se pudo marcar el correo {} como leido: {}", messageId, e.getMessage());
+        } finally {
+            cerrar(bandeja, store);
+        }
     }
 
     /** Abre y conecta el Store IMAP seguro (imaps). Protegido para poder inyectar un Store mock en las pruebas. */
@@ -96,7 +144,8 @@ public class LectorCorreoGmail implements LectorCorreo {
 
     /**
      * Extrae los datos crudos de un {@link Message}. Protegido para probarlo con un {@code MimeMessage} real o
-     * un mock. Devuelve {@code null} si el correo no trae Message-ID, remitente o asunto utilizables.
+     * un mock. Devuelve {@code null} si el correo no trae Message-ID o remitente utilizables. Sanea el asunto y
+     * el cuerpo vacios a sus textos por defecto y copia las cabeceras Auto-Submitted y Precedence tal cual.
      */
     protected CorreoEntrante extraerCorreo(Message mensaje) throws MessagingException {
         String messageId = primerValor(mensaje.getHeader("Message-ID"));
@@ -118,34 +167,78 @@ public class LectorCorreoGmail implements LectorCorreo {
             correo = remitentes[0].toString();
             nombre = correo;
         }
-        String asunto = mensaje.getSubject();
-        String cuerpo = extraerCuerpo(mensaje);
+        String asunto = sanear(mensaje.getSubject(), ASUNTO_VACIO);
+        String cuerpo = sanear(extraerCuerpo(mensaje), CUERPO_VACIO);
+        String autoSubmitted = primerValor(mensaje.getHeader("Auto-Submitted"));
+        String precedence = primerValor(mensaje.getHeader("Precedence"));
         LOG.info("[IMAP] Correo {} de {} leido (asunto '{}')", messageId, correo, asunto);
-        return new CorreoEntrante(messageId, nombre, correo, asunto, cuerpo);
+        return new CorreoEntrante(messageId, nombre, correo, asunto, cuerpo, autoSubmitted, precedence);
     }
 
-    /** Devuelve el texto plano del correo; si es multipart, toma la primera parte text/plain. */
+    /**
+     * Devuelve el texto del correo recorriendo el multipart de forma recursiva (multipart dentro de multipart).
+     * Prefiere la primera parte {@code text/plain} en cualquier nivel; si no hay ninguna, toma la primera
+     * {@code text/html} y le quita las etiquetas con una limpieza simple.
+     */
     private String extraerCuerpo(Part parte) throws MessagingException {
+        String[] primerHtml = new String[1];
+        String textoPlano = buscarPrimerTextoPlano(parte, primerHtml);
+        if (textoPlano != null) {
+            return textoPlano;
+        }
+        return primerHtml[0] != null ? primerHtml[0] : "";
+    }
+
+    /**
+     * Busca recursivamente la primera parte {@code text/plain} del arbol de partes (multipart dentro de
+     * multipart) y la devuelve. Mientras recorre, recuerda en {@code primerHtml[0]} la primera parte
+     * {@code text/html} ya limpia de etiquetas, para usarla de respaldo si no hay ningun texto plano.
+     * Devuelve {@code null} si no encuentra texto plano en ningun nivel.
+     */
+    private String buscarPrimerTextoPlano(Part parte, String[] primerHtml) throws MessagingException {
         try {
             Object contenido = parte.getContent();
             if (contenido instanceof String texto) {
-                return texto;
+                if (parte.isMimeType("text/plain")) {
+                    return texto;
+                }
+                if (parte.isMimeType("text/html") && primerHtml[0] == null) {
+                    primerHtml[0] = quitarEtiquetasHtml(texto);
+                }
+                return null;
             }
             if (contenido instanceof Multipart multipart) {
                 for (int i = 0; i < multipart.getCount(); i++) {
-                    Part subParte = multipart.getBodyPart(i);
-                    if (subParte.isMimeType("text/plain")) {
-                        Object subContenido = subParte.getContent();
-                        if (subContenido instanceof String texto) {
-                            return texto;
-                        }
+                    String textoPlano = buscarPrimerTextoPlano(multipart.getBodyPart(i), primerHtml);
+                    if (textoPlano != null) {
+                        return textoPlano;
                     }
                 }
             }
         } catch (java.io.IOException e) {
             LOG.warn("[IMAP] No se pudo leer el cuerpo del correo: {}", e.getMessage());
         }
-        return "";
+        return null;
+    }
+
+    /**
+     * Limpieza simple de HTML en Java: elimina las etiquetas {@code <...>} y desescapa las entidades basicas.
+     * No es un parser de HTML completo; es solo un respaldo cuando el correo no trae texto plano, asi que puede
+     * dejar texto de scripts o estilos y no interpreta entidades menos comunes.
+     */
+    private static String quitarEtiquetasHtml(String html) {
+        String sinEtiquetas = html.replaceAll("(?s)<[^>]*>", " ");
+        sinEtiquetas = sinEtiquetas.replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'");
+        return sinEtiquetas.replaceAll("\\s+", " ").strip();
+    }
+
+    private static String sanear(String valor, String porDefecto) {
+        return StringUtils.hasText(valor) ? valor : porDefecto;
     }
 
     private static String primerValor(String[] valores) {

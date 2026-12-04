@@ -33,25 +33,25 @@ class EntradaSimuladaServiceTest {
     @Test
     void registrarCorreoEntranteDelegaEnElServicioDeRecepcion() {
         Pqrs creada = new Pqrs();
-        when(recepcionCorreoService.recibir("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L))
+        when(recepcionCorreoService.recibir("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L, null))
                 .thenReturn(creada);
 
         Pqrs resultado = servicio.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L);
 
         assertThat(resultado).isSameAs(creada);
-        verify(recepcionCorreoService).recibir("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L);
+        verify(recepcionCorreoService).recibir("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L, null);
     }
 
     @Test
     void registrarCorreoEntranteSinTipoDelegaConNull() {
         Pqrs creada = new Pqrs();
-        when(recepcionCorreoService.recibir("Ana", "ana@example.com", "Hola", "Buenas", null))
+        when(recepcionCorreoService.recibir("Ana", "ana@example.com", "Hola", "Buenas", null, null))
                 .thenReturn(creada);
 
         Pqrs resultado = servicio.registrarCorreoEntrante("Ana", "ana@example.com", "Hola", "Buenas", null);
 
         assertThat(resultado).isSameAs(creada);
-        verify(recepcionCorreoService).recibir("Ana", "ana@example.com", "Hola", "Buenas", null);
+        verify(recepcionCorreoService).recibir("Ana", "ana@example.com", "Hola", "Buenas", null, null);
     }
 
     @Test

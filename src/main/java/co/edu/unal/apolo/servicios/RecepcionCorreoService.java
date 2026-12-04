@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import co.edu.unal.apolo.dominio.Canal;
 import co.edu.unal.apolo.dominio.Cliente;
@@ -61,11 +62,14 @@ public class RecepcionCorreoService {
 
     /**
      * Recibe un correo y crea la PQRS. El {@code tipoConsultaId} es opcional: si viene (corrección manual del
-     * operador) se respeta ese tipo; si es {@code null}, se clasifica automáticamente por palabras clave.
+     * operador) se respeta ese tipo; si es {@code null}, se clasifica automáticamente por palabras clave. El
+     * {@code idExterno} es opcional: si trae texto (entrada real por Gmail, es el Message-ID) se usa tal cual
+     * como {@code id_externo} de la PQRS; si es {@code null} o en blanco (camino del simulador) se genera uno
+     * propio con el prefijo "simulado-".
      */
     @Transactional
     public Pqrs recibir(String nombreCliente, String correoCliente, String asunto, String cuerpo,
-                        Long tipoConsultaId) {
+                        Long tipoConsultaId, String idExterno) {
         exigirTexto(nombreCliente, "El nombre de la persona cliente es obligatorio");
         exigirTexto(correoCliente, "El correo de la persona cliente es obligatorio");
         exigirTexto(asunto, "El asunto es obligatorio");
@@ -90,7 +94,7 @@ public class RecepcionCorreoService {
 
         LocalDateTime ahora = LocalDateTime.now(reloj);
         Pqrs pqrs = new Pqrs();
-        pqrs.setIdExterno("simulado-" + UUID.randomUUID());
+        pqrs.setIdExterno(StringUtils.hasText(idExterno) ? idExterno : "simulado-" + UUID.randomUUID());
         pqrs.setCanal(Canal.GMAIL);
         pqrs.setFechaLlegada(ahora);
         pqrs.setAsunto(asunto.strip());

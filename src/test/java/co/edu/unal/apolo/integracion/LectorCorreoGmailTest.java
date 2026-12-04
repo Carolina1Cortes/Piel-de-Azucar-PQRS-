@@ -12,13 +12,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import jakarta.mail.BodyPart;
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
 import jakarta.mail.Message;
 import jakarta.mail.Session;
 import jakarta.mail.Store;
 import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
 
 /**
  * Pruebas de {@link LectorCorreoGmail} con mocks de Jakarta Mail (Store/Folder/Message) y un {@link MimeMessage}
@@ -57,13 +60,14 @@ class LectorCorreoGmailTest {
     }
 
     @Test
-    void marcaCadaCorreoComoVistoYCierraCarpetaYConexion() throws Exception {
+    void leerNoVistosYaNoMarcaComoVistoPeroCierraCarpetaYConexion() throws Exception {
         MimeMessage mensaje = construirMensaje("<msg-2@gmail.com>", "Ana", "ana@correo.com", "Asunto", "Cuerpo");
         LectorCorreoGmail lector = lectorCon(mensaje);
 
         lector.leerNoVistos();
 
-        assertThat(mensaje.isSet(Flags.Flag.SEEN)).isTrue();
+        assertThat(mensaje.isSet(Flags.Flag.SEEN)).isFalse();
+        verify(bandeja).open(Folder.READ_ONLY);
         verify(bandeja).close(false);
         verify(store).close();
     }
@@ -76,7 +80,111 @@ class LectorCorreoGmailTest {
         lector.leerNoVistos();
 
         verify(store).getFolder("INBOX");
+        verify(bandeja).open(Folder.READ_ONLY);
+    }
+
+    @Test
+    void confirmarProcesadoReabreEnEscrituraYMarcaSeenPorMessageId() throws Exception {
+        MimeMessage mensaje = construirMensaje("<msg-4@gmail.com>", "Ana", "ana@correo.com", "Asunto", "Cuerpo");
+        LectorCorreoGmail lector = lectorCon(mensaje);
+        CorreoEntrante correo = new CorreoEntrante("<msg-4@gmail.com>", "Ana", "ana@correo.com", "Asunto",
+                "Cuerpo", null, null);
+
+        lector.confirmarProcesado(correo);
+
+        assertThat(mensaje.isSet(Flags.Flag.SEEN)).isTrue();
         verify(bandeja).open(Folder.READ_WRITE);
+        verify(bandeja).close(false);
+        verify(store).close();
+    }
+
+    @Test
+    void confirmarProcesadoSinMessageIdNoAbreElStore() {
+        LectorCorreoGmail lector = new LectorCorreoGmail("buzon@gmail.com", "clave", "imap.gmail.com", 993,
+                "INBOX") {
+            @Override
+            protected Store abrirStore() {
+                throw new AssertionError("No debe abrir el Store sin Message-ID");
+            }
+        };
+        CorreoEntrante correo = new CorreoEntrante("  ", "Ana", "ana@correo.com", "Asunto", "Cuerpo", null, null);
+
+        lector.confirmarProcesado(correo);
+    }
+
+    @Test
+    void extraeElTextoPlanoDeUnMultipartAnidado() throws Exception {
+        MimeMultipart alternativa = new MimeMultipart("alternative");
+        BodyPart plano = new MimeBodyPart();
+        plano.setText("Texto plano interno");
+        BodyPart html = new MimeBodyPart();
+        html.setContent("<p>Hola <b>mundo</b></p>", "text/html; charset=utf-8");
+        alternativa.addBodyPart(html);
+        alternativa.addBodyPart(plano);
+
+        MimeBodyPart contenedor = new MimeBodyPart();
+        contenedor.setContent(alternativa);
+        MimeMultipart mixto = new MimeMultipart("mixed");
+        mixto.addBodyPart(contenedor);
+
+        MimeMessage mensaje = construirMensajeMultipart("<msg-mp@gmail.com>", "Ana", "ana@correo.com",
+                "Asunto", mixto);
+        LectorCorreoGmail lector = lectorCon(mensaje);
+
+        List<CorreoEntrante> correos = lector.leerNoVistos();
+
+        assertThat(correos).hasSize(1);
+        assertThat(correos.get(0).cuerpo()).isEqualTo("Texto plano interno");
+    }
+
+    @Test
+    void sinTextoPlanoUsaElHtmlSinEtiquetas() throws Exception {
+        MimeMultipart alternativa = new MimeMultipart("alternative");
+        BodyPart html = new MimeBodyPart();
+        html.setContent("<html><body><p>Hola &amp; bienvenido</p></body></html>", "text/html; charset=utf-8");
+        alternativa.addBodyPart(html);
+
+        MimeMessage mensaje = construirMensajeMultipart("<msg-html@gmail.com>", "Ana", "ana@correo.com",
+                "Asunto", alternativa);
+        LectorCorreoGmail lector = lectorCon(mensaje);
+
+        List<CorreoEntrante> correos = lector.leerNoVistos();
+
+        assertThat(correos).hasSize(1);
+        assertThat(correos.get(0).cuerpo()).isEqualTo("Hola & bienvenido");
+    }
+
+    @Test
+    void asuntoVacioSeSaneaATextoPorDefecto() throws Exception {
+        MimeMessage mensaje = construirMensaje("<msg-sa@gmail.com>", "Ana", "ana@correo.com", "", "Cuerpo");
+        LectorCorreoGmail lector = lectorCon(mensaje);
+
+        List<CorreoEntrante> correos = lector.leerNoVistos();
+
+        assertThat(correos.get(0).asunto()).isEqualTo("(Sin asunto)");
+    }
+
+    @Test
+    void cuerpoVacioSeSaneaATextoPorDefecto() throws Exception {
+        MimeMessage mensaje = construirMensaje("<msg-sc@gmail.com>", "Ana", "ana@correo.com", "Asunto", "");
+        LectorCorreoGmail lector = lectorCon(mensaje);
+
+        List<CorreoEntrante> correos = lector.leerNoVistos();
+
+        assertThat(correos.get(0).cuerpo()).isEqualTo("(Mensaje sin texto)");
+    }
+
+    @Test
+    void copiaLasCabecerasAutoSubmittedYPrecedence() throws Exception {
+        MimeMessage mensaje = construirMensaje("<msg-h@gmail.com>", "Ana", "ana@correo.com", "Asunto", "Cuerpo");
+        mensaje.setHeader("Auto-Submitted", "auto-replied");
+        mensaje.setHeader("Precedence", "bulk");
+        LectorCorreoGmail lector = lectorCon(mensaje);
+
+        List<CorreoEntrante> correos = lector.leerNoVistos();
+
+        assertThat(correos.get(0).autoSubmitted()).isEqualTo("auto-replied");
+        assertThat(correos.get(0).precedence()).isEqualTo("bulk");
     }
 
     @Test
@@ -116,6 +224,18 @@ class LectorCorreoGmailTest {
         mensaje.setFrom(new InternetAddress(correo, nombre));
         mensaje.setSubject(asunto);
         mensaje.setText(cuerpo);
+        mensaje.setHeader("Message-ID", messageId);
+        return mensaje;
+    }
+
+    private MimeMessage construirMensajeMultipart(String messageId, String nombre, String correo, String asunto,
+            MimeMultipart contenido) throws Exception {
+        MimeMessage mensaje = new MimeMessage(SESION_VACIA);
+        mensaje.setFrom(new InternetAddress(correo, nombre));
+        mensaje.setSubject(asunto);
+        mensaje.setContent(contenido);
+        mensaje.setHeader("Message-ID", messageId);
+        mensaje.saveChanges();
         mensaje.setHeader("Message-ID", messageId);
         return mensaje;
     }

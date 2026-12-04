@@ -39,6 +39,6 @@ public class EntradaSimuladaService {
     @Transactional
     public Pqrs registrarCorreoEntrante(String nombreCliente, String correoCliente, String asunto, String cuerpo,
                                         Long tipoConsultaId) {
-        return recepcionCorreoService.recibir(nombreCliente, correoCliente, asunto, cuerpo, tipoConsultaId);
+        return recepcionCorreoService.recibir(nombreCliente, correoCliente, asunto, cuerpo, tipoConsultaId, null);
     }
 }

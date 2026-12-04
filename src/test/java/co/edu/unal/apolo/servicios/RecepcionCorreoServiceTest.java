@@ -71,7 +71,7 @@ class RecepcionCorreoServiceTest {
         asignarIdAlGuardar();
 
         Pqrs pqrs = servicio.recibir("  Ana Torres ", " Ana@Example.com ", " Me salió una alergia ",
-                " Me ardió la cara después de usar el sérum. ", 7L);
+                " Me ardió la cara después de usar el sérum. ", 7L, null);
 
         assertThat(pqrs.getIdExterno()).startsWith("simulado-");
         assertThat(pqrs.getCanal()).isEqualTo(Canal.GMAIL);
@@ -116,7 +116,7 @@ class RecepcionCorreoServiceTest {
         when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
         asignarIdAlGuardar();
 
-        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi envío", "¿Cuándo llega?", null);
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi envío", "¿Cuándo llega?", null, null);
 
         assertThat(pqrs.getTipoConsulta()).isSameAs(seguimiento);
         assertThat(pqrs.getPrioridad()).isEqualTo(Prioridad.MEDIA);
@@ -132,7 +132,7 @@ class RecepcionCorreoServiceTest {
         when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
         asignarIdAlGuardar();
 
-        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Hola", "Buenas", null);
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Hola", "Buenas", null, null);
 
         assertThat(pqrs.getTipoConsulta()).isSameAs(porClasificar);
         assertThat(pqrs.getTipoConsulta().getCategoria()).isEqualTo(Categoria.POR_CLASIFICAR);
@@ -151,7 +151,7 @@ class RecepcionCorreoServiceTest {
         when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
         asignarIdAlGuardar();
 
-        Pqrs pqrs = servicio.recibir("Camila R.", "camila.rojas@example.com", "Mi envío", "¿Dónde está?", 3L);
+        Pqrs pqrs = servicio.recibir("Camila R.", "camila.rojas@example.com", "Mi envío", "¿Dónde está?", 3L, null);
 
         assertThat(pqrs.getCliente()).isSameAs(existente);
         verify(clienteRepository, never()).save(any());
@@ -159,13 +159,13 @@ class RecepcionCorreoServiceTest {
 
     @Test
     void exigeTodosLosCamposDeTexto() {
-        assertThatThrownBy(() -> servicio.recibir(" ", "a@b.co", "Asunto", "Texto", 1L))
+        assertThatThrownBy(() -> servicio.recibir(" ", "a@b.co", "Asunto", "Texto", 1L, null))
                 .isInstanceOf(ReglaNegocioException.class);
-        assertThatThrownBy(() -> servicio.recibir("Ana", null, "Asunto", "Texto", 1L))
+        assertThatThrownBy(() -> servicio.recibir("Ana", null, "Asunto", "Texto", 1L, null))
                 .isInstanceOf(ReglaNegocioException.class);
-        assertThatThrownBy(() -> servicio.recibir("Ana", "a@b.co", "", "Texto", 1L))
+        assertThatThrownBy(() -> servicio.recibir("Ana", "a@b.co", "", "Texto", 1L, null))
                 .isInstanceOf(ReglaNegocioException.class);
-        assertThatThrownBy(() -> servicio.recibir("Ana", "a@b.co", "Asunto", " ", 1L))
+        assertThatThrownBy(() -> servicio.recibir("Ana", "a@b.co", "Asunto", " ", 1L, null))
                 .isInstanceOf(ReglaNegocioException.class);
         verify(pqrsRepository, never()).save(any());
         verifyNoInteractions(clasificacionService);
@@ -175,9 +175,37 @@ class RecepcionCorreoServiceTest {
     void fallaSiElTipoDeConsultaExplicitoNoExiste() {
         when(tipoConsultaRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> servicio.recibir("Ana", "a@b.co", "Asunto", "Texto", 99L))
+        assertThatThrownBy(() -> servicio.recibir("Ana", "a@b.co", "Asunto", "Texto", 99L, null))
                 .isInstanceOf(RecursoNoEncontradoException.class);
         verify(pqrsRepository, never()).save(any());
+    }
+
+    @Test
+    void conIdExternoConTextoCreaLaPqrsConEseIdExternoExacto() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi envío", "¿Dónde está?", 3L,
+                "<msg-real@gmail.com>");
+
+        assertThat(pqrs.getIdExterno()).isEqualTo("<msg-real@gmail.com>");
+        assertThat(pqrs.getIdExterno()).doesNotStartWith("simulado-");
+    }
+
+    @Test
+    void conIdExternoEnBlancoGeneraUnoConPrefijoSimulado() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi envío", "¿Dónde está?", 3L, "   ");
+
+        assertThat(pqrs.getIdExterno()).startsWith("simulado-");
     }
 
     @Test
