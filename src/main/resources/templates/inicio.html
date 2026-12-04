@@ -19,6 +19,7 @@
         <a th:href="@{/(filtro='todos')}" th:classappend="${filtro == 'todos'} ? 'activo'">Todos</a>
         <a th:href="@{/(filtro='criticos')}" th:classappend="${filtro == 'criticos'} ? 'activo'">Críticos</a>
         <a class="boton secundario" th:if="${esLider}" th:href="@{/plantillas}">Plantillas de respuesta</a>
+        <a class="boton secundario" th:if="${esLider}" th:href="@{/operadores}">Operadores</a>
         <a class="boton" th:href="@{/simulador}">Simular correo entrante</a>
     </nav>
 
