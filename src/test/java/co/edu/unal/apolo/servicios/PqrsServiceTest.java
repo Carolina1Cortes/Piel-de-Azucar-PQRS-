@@ -1294,6 +1294,22 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
     }
 
     @Test
+    void rechazaDelegarAlMismoResponsableActual() {
+        Usuario responsable = usuario(5L, Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, responsable);
+        prepararNota(caso, admin);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(responsable));
+
+        assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 5L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El caso ya lo atiende ese operador");
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.EN_ATENCION);
+        verify(pqrsRepository, never()).save(any());
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
     void elDetalleOfreceDelegarConLosOperadoresNoBloqueadosSinElResponsableActual() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
         Usuario destino = usuario(5L, Rol.OPERADOR, false);
