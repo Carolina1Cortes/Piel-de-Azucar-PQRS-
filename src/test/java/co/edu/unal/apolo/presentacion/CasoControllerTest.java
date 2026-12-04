@@ -583,4 +583,107 @@ class CasoControllerTest {
         return new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(), base.diasHabilesRestantes(), false, false,
                 true, null, base.protocolo(), false, puedeResolver, motivoNoResolver, resolucion, null);
     }
+
+    // ---------- escalar (CU-03-HU-05) y delegar (CU-03-HU-06)
+
+    @Test
+    void escalarLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "Supera lo que puedo resolver."))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeOk", "Caso escalado."));
+
+        verify(pqrsService).escalarCaso(10L, CORREO, "Supera lo que puedo resolver.");
+    }
+
+    @Test
+    void escalarSinNotaVuelveAlFormularioConElError() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+
+        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "   "))
+                .andExpect(status().isOk())
+                .andExpect(view().name("caso"))
+                .andExpect(model().attributeHasFieldErrors("escalarFormulario", "nota"));
+
+        verify(pqrsService, never()).escalarCaso(any(), any(), any());
+    }
+
+    @Test
+    void siElServicioRechazaEscalarMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("Toma el caso antes de escalarlo"))
+                .when(pqrsService).escalarCaso(10L, CORREO, "Nota");
+
+        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "Nota"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "Toma el caso antes de escalarlo"));
+    }
+
+    @Test
+    void escalarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/escalar").param("nota", "Nota"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).escalarCaso(any(), any(), any());
+    }
+
+    @Test
+    void delegarLlamaAlServicioConElOperadorDestinoYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/delegar").with(csrf()).param("operadorDestinoId", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeOk", "Caso delegado."));
+
+        verify(pqrsService).delegarCaso(10L, CORREO, 5L);
+    }
+
+    @Test
+    void siElServicioRechazaDelegarMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("No puedes delegar a un operador bloqueado"))
+                .when(pqrsService).delegarCaso(10L, CORREO, 5L);
+
+        mockMvc.perform(post("/pqrs/10/delegar").with(csrf()).param("operadorDestinoId", "5"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "No puedes delegar a un operador bloqueado"));
+    }
+
+    @Test
+    void delegarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/delegar").param("operadorDestinoId", "5"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).delegarCaso(any(), any(), any());
+    }
+
+    @Test
+    void elCasoMuestraLosFormulariosDeEscalarYDelegarConSusOperadores() throws Exception {
+        DetalleCaso base = detalle(false, false, true, null);
+        List<DetalleCaso.OperadorDestino> destinos = List.of(
+                new DetalleCaso.OperadorDestino(5L, "Operador Cinco"),
+                new DetalleCaso.OperadorDestino(7L, "Administración"));
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(),
+                base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true, null, null, null,
+                null, true, null, true, null, destinos));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Escalar caso")))
+                .andExpect(content().string(containsString("/pqrs/10/escalar")))
+                .andExpect(content().string(containsString("Delegar caso")))
+                .andExpect(content().string(containsString("/pqrs/10/delegar")))
+                .andExpect(content().string(containsString("Operador Cinco")))
+                .andExpect(content().string(containsString("Administración")));
+    }
+
+    @Test
+    void siNoSePuedeEscalarNiDelegarSeExplicaElMotivo() throws Exception {
+        DetalleCaso base = detalle(false, false, true, null);
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(),
+                base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true, null, null, null,
+                null, false, "Toma el caso antes de escalarlo", false, "El caso ya fue resuelto", List.of()));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Toma el caso antes de escalarlo")))
+                .andExpect(content().string(containsString("El caso ya fue resuelto")));
+    }
 }
