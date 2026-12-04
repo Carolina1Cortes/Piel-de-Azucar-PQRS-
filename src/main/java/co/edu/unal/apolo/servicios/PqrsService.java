@@ -84,6 +84,32 @@ public class PqrsService {
         List<Pqrs> casos = soloCriticas
                 ? pqrsRepository.findByPrioridadConDetalle(Prioridad.CRITICA)
                 : pqrsRepository.findAllConDetalle();
+        return aResumen(casos);
+    }
+
+    /**
+     * Bandeja por rol (CU-03-HU-08): un ADMIN ve todas las PQRS; un OPERADOR solo las que le corresponden,
+     * es decir las que él atiende más las que no tienen responsable. Calcula los días hábiles restantes igual
+     * que {@link #listar(boolean)}.
+     */
+    @Transactional(readOnly = true)
+    public List<ResumenPqrs> listarParaUsuario(String correoUsuario, boolean soloCriticas) {
+        Usuario usuario = buscarUsuario(correoUsuario);
+        List<Pqrs> casos;
+        if (usuario.getRol() == Rol.ADMIN) {
+            casos = soloCriticas
+                    ? pqrsRepository.findByPrioridadConDetalle(Prioridad.CRITICA)
+                    : pqrsRepository.findAllConDetalle();
+        } else {
+            casos = soloCriticas
+                    ? pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(usuario.getId(), Prioridad.CRITICA)
+                    : pqrsRepository.findVisiblesParaOperadorConDetalle(usuario.getId());
+        }
+        return aResumen(casos);
+    }
+
+    /** Mapea los casos a su resumen con los días hábiles restantes calculados contra la fecha actual. */
+    private List<ResumenPqrs> aResumen(List<Pqrs> casos) {
         LocalDate hoy = LocalDate.now(reloj);
         return casos.stream()
                 .map(caso -> new ResumenPqrs(caso, diasHabiles.diasHabilesRestantes(hoy, caso.getFechaLimite())))
@@ -101,6 +127,7 @@ public class PqrsService {
     public DetalleCaso detalle(Long id, String correoUsuario) {
         Pqrs pqrs = buscarPorId(id);
         Usuario usuario = buscarUsuario(correoUsuario);
+        verificarVisibilidad(pqrs, usuario, id);
 
         Map<Long, List<String>> adjuntosPorMensaje = adjuntoService.nombresPorMensaje(id);
         List<MensajeVista> mensajes = mensajeRepository.findByPqrsIdOrderByFechaAsc(id).stream()
@@ -484,6 +511,21 @@ public class PqrsService {
     private Usuario buscarUsuario(String correo) {
         return usuarioRepository.findByCorreo(correo)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario", correo));
+    }
+
+    /**
+     * Visibilidad por rol del detalle (CU-03-HU-08): un ADMIN ve cualquier caso; un OPERADOR solo los que le
+     * corresponden (los que atiende o los que no tienen responsable). Si abre un caso ajeno se lanza
+     * {@link RecursoNoEncontradoException} (404) para no revelar que el caso existe.
+     */
+    private void verificarVisibilidad(Pqrs pqrs, Usuario usuario, Long id) {
+        if (usuario.getRol() == Rol.ADMIN) {
+            return;
+        }
+        Usuario responsable = pqrs.getResponsable();
+        if (responsable != null && !responsable.getId().equals(usuario.getId())) {
+            throw new RecursoNoEncontradoException("PQRS", id);
+        }
     }
 
     /**

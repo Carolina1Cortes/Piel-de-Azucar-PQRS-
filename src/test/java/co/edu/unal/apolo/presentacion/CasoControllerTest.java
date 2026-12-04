@@ -116,6 +116,16 @@ class CasoControllerTest {
                 .andExpect(view().name("no-encontrado"));
     }
 
+    // CU-03-HU-08: un caso ajeno a un operador se traduce en 404 (no revela que el caso existe).
+    @Test
+    void unCasoAjenoAUnOperadorDevuelve404() throws Exception {
+        when(pqrsService.detalle(eq(7L), eq(CORREO))).thenThrow(new RecursoNoEncontradoException("PQRS", 7L));
+
+        mockMvc.perform(get("/pqrs/7"))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("no-encontrado"));
+    }
+
     @Test
     void tomarElCasoLlamaAlServicioConElOperadorDeLaSesionYVuelveAlCaso() throws Exception {
         mockMvc.perform(post("/pqrs/10/tomar").with(csrf()))

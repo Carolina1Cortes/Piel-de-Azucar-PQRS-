@@ -163,6 +163,119 @@ class PqrsServiceTest {
         assertThat(detalle.bitacora().get(0).usuario()).isEqualTo("Operador Uno");
     }
 
+    // ---------- visibilidad por rol (CU-03-HU-08)
+
+    @Test
+    void listarParaUnAdminDevuelveTodosLosCasos() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs uno = pqrs(1L, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, null);
+        Pqrs dos = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, usuario(5L, Rol.OPERADOR, false));
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(admin));
+        when(pqrsRepository.findAllConDetalle()).thenReturn(List.of(uno, dos));
+        when(diasHabiles.diasHabilesRestantes(HOY, uno.getFechaLimite())).thenReturn(4);
+        when(diasHabiles.diasHabilesRestantes(HOY, dos.getFechaLimite())).thenReturn(2);
+
+        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, false);
+
+        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(uno, dos);
+        verify(pqrsRepository, never()).findVisiblesParaOperadorConDetalle(any());
+    }
+
+    @Test
+    void listarSoloCriticasParaUnAdminUsaElFiltroDePrioridad() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs critica = pqrs(2L, Prioridad.CRITICA, EstadoPqrs.PENDIENTE, null);
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(admin));
+        when(pqrsRepository.findByPrioridadConDetalle(Prioridad.CRITICA)).thenReturn(List.of(critica));
+        when(diasHabiles.diasHabilesRestantes(HOY, critica.getFechaLimite())).thenReturn(-1);
+
+        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, true);
+
+        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(critica);
+        verify(pqrsRepository, never()).findAllConDetalle();
+        verify(pqrsRepository, never()).findVisiblesParaOperadorPorPrioridadConDetalle(any(), any());
+    }
+
+    @Test
+    void listarParaUnOperadorUsaElFinderDeVisiblesConSuId() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs sinAsignar = pqrs(1L, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, null);
+        Pqrs suyo = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+        when(pqrsRepository.findVisiblesParaOperadorConDetalle(2L)).thenReturn(List.of(sinAsignar, suyo));
+        when(diasHabiles.diasHabilesRestantes(HOY, sinAsignar.getFechaLimite())).thenReturn(4);
+        when(diasHabiles.diasHabilesRestantes(HOY, suyo.getFechaLimite())).thenReturn(2);
+
+        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, false);
+
+        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(sinAsignar, suyo);
+        verify(pqrsRepository, never()).findAllConDetalle();
+    }
+
+    @Test
+    void listarSoloCriticasParaUnOperadorUsaElFinderCriticoConSuId() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs critica = pqrs(2L, Prioridad.CRITICA, EstadoPqrs.PENDIENTE, null);
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+        when(pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(2L, Prioridad.CRITICA))
+                .thenReturn(List.of(critica));
+        when(diasHabiles.diasHabilesRestantes(HOY, critica.getFechaLimite())).thenReturn(-2);
+
+        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, true);
+
+        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(critica);
+        verify(pqrsRepository, never()).findVisiblesParaOperadorConDetalle(any());
+        verify(pqrsRepository, never()).findByPrioridadConDetalle(any());
+    }
+
+    @Test
+    void elDetalleDeUnCasoAjenoLeDevuelveAUnOperadorRecursoNoEncontrado() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario otro = usuario(5L, Rol.OPERADOR, false);
+        Pqrs ajeno = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, otro);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(ajeno));
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+
+        assertThatThrownBy(() -> servicio.detalle(4L, CORREO_OPERADOR))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessageContaining("4");
+        verifyNoInteractions(mensajeRepository, bitacoraRepository);
+    }
+
+    @Test
+    void elDetalleDeUnCasoPropioNoLanzaParaElOperador() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs propio = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararDetalle(propio, operador);
+
+        DetalleCaso detalle = servicio.detalle(4L, CORREO_OPERADOR);
+
+        assertThat(detalle.pqrs()).isSameAs(propio);
+    }
+
+    @Test
+    void elDetalleDeUnCasoSinResponsableNoLanzaParaElOperador() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs sinAsignar = pqrs(1L, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, null);
+        prepararDetalle(sinAsignar, operador);
+
+        DetalleCaso detalle = servicio.detalle(1L, CORREO_OPERADOR);
+
+        assertThat(detalle.pqrs()).isSameAs(sinAsignar);
+    }
+
+    @Test
+    void elDetalleDeUnCasoAjenoNoLanzaParaUnAdmin() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Usuario otro = usuario(5L, Rol.OPERADOR, false);
+        Pqrs ajeno = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, otro);
+        prepararDetalle(ajeno, admin);
+
+        DetalleCaso detalle = servicio.detalle(4L, CORREO_OPERADOR);
+
+        assertThat(detalle.pqrs()).isSameAs(ajeno);
+    }
+
     // ---------- tomar caso
 
     @Test

@@ -58,6 +58,36 @@ public interface PqrsRepository extends JpaRepository<Pqrs, Long> {
             """)
     List<Pqrs> findByPrioridadConDetalle(@Param("prioridad") Prioridad prioridad);
 
+    /**
+     * Las PQRS que le corresponden a un operador con el mismo detalle y orden que findAllConDetalle:
+     * las que no tienen responsable (sin asignar) más las que él atiende (CU-03-HU-08).
+     */
+    @Query("""
+            select p from Pqrs p
+            join fetch p.cliente
+            join fetch p.tipoConsulta
+            left join fetch p.responsable
+            where p.responsable is null or p.responsable.id = :usuarioId
+            order by p.fechaLimite asc, p.id asc
+            """)
+    List<Pqrs> findVisiblesParaOperadorConDetalle(@Param("usuarioId") Long usuarioId);
+
+    /**
+     * Igual que findVisiblesParaOperadorConDetalle pero solo para una prioridad (las críticas en la bandeja),
+     * con el mismo detalle y orden (CU-03-HU-08). La prioridad llega por parámetro para no acoplar el enum en la JPQL.
+     */
+    @Query("""
+            select p from Pqrs p
+            join fetch p.cliente
+            join fetch p.tipoConsulta
+            left join fetch p.responsable
+            where (p.responsable is null or p.responsable.id = :usuarioId)
+              and p.prioridad = :prioridad
+            order by p.fechaLimite asc, p.id asc
+            """)
+    List<Pqrs> findVisiblesParaOperadorPorPrioridadConDetalle(@Param("usuarioId") Long usuarioId,
+            @Param("prioridad") Prioridad prioridad);
+
     // ---------- CU-06-HU-03: agregaciones para las estadísticas por operador
 
     /**
