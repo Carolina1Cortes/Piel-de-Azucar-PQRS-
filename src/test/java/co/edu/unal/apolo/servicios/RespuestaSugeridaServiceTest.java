@@ -3,6 +3,7 @@ package co.edu.unal.apolo.servicios;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,11 +18,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import co.edu.unal.apolo.dominio.Adjunto;
 import co.edu.unal.apolo.dominio.Cliente;
+import co.edu.unal.apolo.dominio.DireccionMensaje;
+import co.edu.unal.apolo.dominio.Mensaje;
 import co.edu.unal.apolo.dominio.PlantillaRespuesta;
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.TipoConsulta;
 import co.edu.unal.apolo.integracion.AlmacenArchivos;
 import co.edu.unal.apolo.persistencia.AdjuntoRepository;
+import co.edu.unal.apolo.persistencia.MensajeRepository;
 import co.edu.unal.apolo.persistencia.PlantillaRespuestaRepository;
 import co.edu.unal.apolo.persistencia.PqrsRepository;
 
@@ -33,13 +37,15 @@ class RespuestaSugeridaServiceTest {
     @Mock private PqrsRepository pqrsRepository;
     @Mock private PlantillaRespuestaRepository plantillaRepository;
     @Mock private AdjuntoRepository adjuntoRepository;
+    @Mock private MensajeRepository mensajeRepository;
     @Mock private AlmacenArchivos almacen;
 
     private RespuestaSugeridaService servicio;
 
     @BeforeEach
     void preparar() {
-        servicio = new RespuestaSugeridaService(pqrsRepository, plantillaRepository, adjuntoRepository, almacen);
+        servicio = new RespuestaSugeridaService(pqrsRepository, plantillaRepository, adjuntoRepository,
+                mensajeRepository, almacen);
     }
 
     // ---------- sugerir
@@ -138,6 +144,104 @@ class RespuestaSugeridaServiceTest {
         assertThatThrownBy(() -> servicio.sugerir(99L)).isInstanceOf(RecursoNoEncontradoException.class);
     }
 
+    // ---------- sugerirPorPalabrasClave
+
+    @Test
+    void sugierePlantillasCuyasPalabrasClaveCoincidenOrdenadasPorCoincidenciasDescYLuegoId() {
+        Pqrs pqrs = casoConAsunto(5L, "Me salió enrojecimiento y ardor con el sérum");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        PlantillaRespuesta reaccion = plantillaConClaves(7L, true, "enrojecimiento, ardor, alergia");
+        PlantillaRespuesta cambio = plantillaConClaves(3L, true, "enrojecimiento");
+        PlantillaRespuesta envio = plantillaConClaves(2L, true, "envio, guia");
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(reaccion, cambio, envio));
+        when(adjuntoRepository.findByPlantillaId(7L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(3L)).thenReturn(List.of());
+
+        List<RespuestaSugerida> sugeridas = servicio.sugerirPorPalabrasClave(5L);
+
+        assertThat(sugeridas).extracting(RespuestaSugerida::plantillaId).containsExactly(7L, 3L);
+    }
+
+    @Test
+    void sugerirPorPalabrasClaveIgnoraLasPlantillasInactivas() {
+        Pqrs pqrs = casoConAsunto(5L, "Quiero un cambio del producto");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(plantillaConClaves(4L, true, "cambio")));
+        when(adjuntoRepository.findByPlantillaId(4L)).thenReturn(List.of());
+
+        assertThat(servicio.sugerirPorPalabrasClave(5L))
+                .extracting(RespuestaSugerida::plantillaId).containsExactly(4L);
+    }
+
+    @Test
+    void sinCoincidenciasDevuelveListaVacia() {
+        Pqrs pqrs = casoConAsunto(5L, "Consulta general sobre horarios");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(plantillaConClaves(4L, true, "cambio, devolucion")));
+
+        assertThat(servicio.sugerirPorPalabrasClave(5L)).isEmpty();
+    }
+
+    @Test
+    void sugerirPorPalabrasClavePersonalizaLasVariablesYTraeLosAdjuntos() {
+        Pqrs pqrs = casoConAsunto(5L, "Necesito el modo de uso del sérum");
+        pqrs.setRadicado("PQRS-2026-0042");
+        pqrs.setFechaLimite(LocalDate.of(2026, 3, 9));
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        PlantillaRespuesta plantilla = plantillaConClaves(6L, true, "modo de uso");
+        plantilla.setCuerpo("Hola {nombre}, tu caso {radicado} se atiende antes del {fecha_limite}.");
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(plantilla));
+        when(adjuntoRepository.findByPlantillaId(6L))
+                .thenReturn(List.of(adjuntoDePlantilla("guia_modo_de_uso.pdf", "adjuntos/plantillas/guia_modo_de_uso.pdf")));
+
+        RespuestaSugerida sugerida = servicio.sugerirPorPalabrasClave(5L).get(0);
+
+        assertThat(sugerida.cuerpo())
+                .isEqualTo("Hola Daniela, tu caso PQRS-2026-0042 se atiende antes del 09/03/2026.");
+        assertThat(sugerida.adjuntos()).containsExactly("guia_modo_de_uso.pdf");
+    }
+
+    @Test
+    void usaElAsuntoYElCuerpoDeLosMensajesEntranteEIgnoraLosSalientes() {
+        Pqrs pqrs = casoConAsunto(5L, "Consulta sobre mi pedido");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of(
+                mensaje(DireccionMensaje.ENTRANTE, "Tengo enrojecimiento en la piel"),
+                mensaje(DireccionMensaje.SALIENTE, "Le ofrecemos un cambio de producto")));
+        PlantillaRespuesta reaccion = plantillaConClaves(1L, true, "enrojecimiento");
+        PlantillaRespuesta cambio = plantillaConClaves(2L, true, "cambio");
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(reaccion, cambio));
+        when(adjuntoRepository.findByPlantillaId(1L)).thenReturn(List.of());
+
+        assertThat(servicio.sugerirPorPalabrasClave(5L))
+                .extracting(RespuestaSugerida::plantillaId).containsExactly(1L);
+    }
+
+    @Test
+    void coincidePorPrefijoDePalabraEInsensibleATildesYMayusculas() {
+        Pqrs pqrs = casoConAsunto(5L, "ENROJECIMIENTO e irritación en la piel");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        when(plantillaRepository.findByActivaTrue())
+                .thenReturn(List.of(plantillaConClaves(1L, true, "enroj, irritacion")));
+        when(adjuntoRepository.findByPlantillaId(1L)).thenReturn(List.of());
+
+        assertThat(servicio.sugerirPorPalabrasClave(5L))
+                .extracting(RespuestaSugerida::plantillaId).containsExactly(1L);
+    }
+
+    @Test
+    void sugerirPorPalabrasClaveFallaSiElCasoNoExiste() {
+        when(pqrsRepository.findByIdConDetalle(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.sugerirPorPalabrasClave(99L))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
     // ---------- archivosDePlantilla
 
     @Test
@@ -201,6 +305,29 @@ class RespuestaSugeridaServiceTest {
         pqrs.setTipoConsulta(tipo);
         pqrs.setCliente(cliente);
         return pqrs;
+    }
+
+    private static Pqrs casoConAsunto(Long id, String asunto) {
+        Cliente cliente = new Cliente();
+        cliente.setNombre("Daniela");
+        Pqrs pqrs = new Pqrs();
+        pqrs.setId(id);
+        pqrs.setAsunto(asunto);
+        pqrs.setCliente(cliente);
+        return pqrs;
+    }
+
+    private static PlantillaRespuesta plantillaConClaves(Long id, boolean activa, String palabrasClave) {
+        PlantillaRespuesta plantilla = plantilla(id, activa, "Cuerpo " + id);
+        plantilla.setPalabrasClave(palabrasClave);
+        return plantilla;
+    }
+
+    private static Mensaje mensaje(DireccionMensaje direccion, String cuerpo) {
+        Mensaje mensaje = new Mensaje();
+        mensaje.setDireccion(direccion);
+        mensaje.setCuerpo(cuerpo);
+        return mensaje;
     }
 
     private static PlantillaRespuesta plantilla(Long id, boolean activa, String cuerpo) {

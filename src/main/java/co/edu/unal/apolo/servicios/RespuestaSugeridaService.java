@@ -1,6 +1,7 @@
 package co.edu.unal.apolo.servicios;
 
 import java.io.UncheckedIOException;
+import java.text.Normalizer;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,11 +16,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.edu.unal.apolo.dominio.Adjunto;
+import co.edu.unal.apolo.dominio.DireccionMensaje;
+import co.edu.unal.apolo.dominio.Mensaje;
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.PlantillaRespuesta;
 import co.edu.unal.apolo.dominio.VariablePlantilla;
 import co.edu.unal.apolo.integracion.AlmacenArchivos;
 import co.edu.unal.apolo.persistencia.AdjuntoRepository;
+import co.edu.unal.apolo.persistencia.MensajeRepository;
 import co.edu.unal.apolo.persistencia.PlantillaRespuestaRepository;
 import co.edu.unal.apolo.persistencia.PqrsRepository;
 
@@ -43,15 +47,18 @@ public class RespuestaSugeridaService {
     private final PqrsRepository pqrsRepository;
     private final PlantillaRespuestaRepository plantillaRepository;
     private final AdjuntoRepository adjuntoRepository;
+    private final MensajeRepository mensajeRepository;
     private final AlmacenArchivos almacen;
 
     public RespuestaSugeridaService(PqrsRepository pqrsRepository,
                                     PlantillaRespuestaRepository plantillaRepository,
                                     AdjuntoRepository adjuntoRepository,
+                                    MensajeRepository mensajeRepository,
                                     AlmacenArchivos almacen) {
         this.pqrsRepository = pqrsRepository;
         this.plantillaRepository = plantillaRepository;
         this.adjuntoRepository = adjuntoRepository;
+        this.mensajeRepository = mensajeRepository;
         this.almacen = almacen;
     }
 
@@ -75,6 +82,81 @@ public class RespuestaSugeridaService {
                         adjuntoRepository.findByPlantillaId(plantilla.getId()).stream()
                                 .map(Adjunto::getNombreArchivo)
                                 .toList()));
+    }
+
+    /**
+     * Las plantillas activas cuyas palabras clave coinciden con el correo del caso (CU-05-HU-03). El texto que se
+     * compara es el asunto del PQRS más el cuerpo de los mensajes ENTRANTE de la conversación. Cada plantilla se
+     * personaliza igual que en {@link #sugerir(Long)} ({nombre}, {radicado}, {fecha_limite}) y trae los nombres de
+     * sus archivos estándar. Se descartan las plantillas sin coincidencias y el resto se ordena por número de
+     * palabras clave distintas que coinciden (mayor primero) y, a igualdad, por id ascendente.
+     *
+     * <p>El criterio de coincidencia (normalización y conteo) se copia a propósito de {@code ClasificacionService}
+     * porque esa clase no forma parte de los archivos de esta tarea. A futuro conviene unificar ambas semánticas en
+     * un solo lugar en vez de mantener esta copia.
+     */
+    @Transactional(readOnly = true)
+    public List<RespuestaSugerida> sugerirPorPalabrasClave(Long pqrsId) {
+        Pqrs pqrs = pqrsRepository.findByIdConDetalle(pqrsId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("PQRS", pqrsId));
+        String texto = textoDelCorreo(pqrs);
+        return plantillaRepository.findByActivaTrue().stream()
+                .map(plantilla -> new Coincidencia(plantilla,
+                        contarCoincidencias(plantilla.getPalabrasClave(), texto)))
+                .filter(c -> c.coincidencias() > 0)
+                .sorted(Comparator.comparingInt(Coincidencia::coincidencias).reversed()
+                        .thenComparing(c -> c.plantilla().getId()))
+                .map(c -> aSugerida(c.plantilla(), pqrs))
+                .toList();
+    }
+
+    /** Asunto del PQRS más el cuerpo de los mensajes ENTRANTE de la conversación, rodeado de espacios y normalizado. */
+    private String textoDelCorreo(Pqrs pqrs) {
+        StringBuilder bruto = new StringBuilder(pqrs.getAsunto() == null ? "" : pqrs.getAsunto());
+        for (Mensaje mensaje : mensajeRepository.findByPqrsIdOrderByFechaAsc(pqrs.getId())) {
+            if (mensaje.getDireccion() == DireccionMensaje.ENTRANTE && mensaje.getCuerpo() != null) {
+                bruto.append(' ').append(mensaje.getCuerpo());
+            }
+        }
+        return " " + normalizar(bruto.toString()) + " ";
+    }
+
+    private RespuestaSugerida aSugerida(PlantillaRespuesta plantilla, Pqrs pqrs) {
+        return new RespuestaSugerida(
+                plantilla.getId(),
+                plantilla.getNombre(),
+                personalizar(plantilla.getAsunto(), pqrs),
+                personalizar(plantilla.getCuerpo(), pqrs),
+                adjuntoRepository.findByPlantillaId(plantilla.getId()).stream()
+                        .map(Adjunto::getNombreArchivo)
+                        .toList());
+    }
+
+    /**
+     * Cuántas palabras clave distintas aparecen en el texto ya normalizado y rodeado de espacios. Criterio copiado de
+     * {@code ClasificacionService}: cada palabra clave coincide si empieza una palabra del texto
+     * ({@code texto.contains(" " + palabra)}); las palabras clave van separadas por coma.
+     */
+    private int contarCoincidencias(String palabrasClave, String texto) {
+        if (palabrasClave == null || palabrasClave.isBlank()) {
+            return 0;
+        }
+        return (int) Arrays.stream(palabrasClave.split(","))
+                .map(RespuestaSugeridaService::normalizar)
+                .filter(palabra -> !palabra.isEmpty())
+                .distinct()
+                .filter(palabra -> texto.contains(" " + palabra))
+                .count();
+    }
+
+    /**
+     * Minúsculas, sin tildes y con cualquier signo reemplazado por un solo espacio ("¿Cómo?" → "como"). Criterio
+     * copiado de {@code ClasificacionService}.
+     */
+    private static String normalizar(String texto) {
+        String sinTildes = Normalizer.normalize(texto.toLowerCase(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "");
+        return sinTildes.replaceAll("[^a-z0-9]+", " ").strip();
     }
 
     /**
@@ -133,5 +215,8 @@ public class RespuestaSugeridaService {
             return pqrs.getFechaLimite() != null ? pqrs.getFechaLimite().format(FORMATO_FECHA) : null;
         }
         return null;
+    }
+
+    private record Coincidencia(PlantillaRespuesta plantilla, int coincidencias) {
     }
 }

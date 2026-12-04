@@ -428,6 +428,36 @@ class CasoControllerTest {
     }
 
     @Test
+    void elCasoMuestraLasPlantillasSugeridasPorPalabrasClaveConSuEnlaceUsar() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(respuestaSugeridaService.sugerirPorPalabrasClave(10L)).thenReturn(List.of(
+                new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción", "Hola, lamentamos lo ocurrido.",
+                        List.of()),
+                new RespuestaSugerida(3L, "Modo de uso", "Cómo usar tu producto", "Hola, esta es la guía.",
+                        List.of())));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Plantillas sugeridas por las palabras clave")))
+                .andExpect(content().string(containsString("Reacci&oacute;n adversa")))
+                .andExpect(content().string(containsString("Modo de uso")))
+                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=7")))
+                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=3")));
+    }
+
+    @Test
+    void usarUnaPlantillaSugeridaPorPalabrasClavePrecargaElFormulario() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(respuestaSugeridaService.sugerirPorPalabrasClave(10L)).thenReturn(List.of(
+                new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción",
+                        "Hola Valentina, lamentamos lo ocurrido.", List.of("guia_cuidados.pdf"))));
+
+        mockMvc.perform(get("/pqrs/10").param("usarSugerida", "true").param("plantillaId", "7"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hola Valentina, lamentamos lo ocurrido.")));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void responderConLaRespuestaSugeridaSumaLosArchivosDeLaPlantilla() throws Exception {
         byte[] pdf = {'%', 'P', 'D', 'F', '-', '1'};
