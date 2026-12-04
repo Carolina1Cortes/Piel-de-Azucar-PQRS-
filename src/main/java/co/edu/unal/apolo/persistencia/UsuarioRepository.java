@@ -12,4 +12,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     Optional<Usuario> findByCorreo(String correo);
 
     List<Usuario> findByRol(Rol rol);
+
+    /** Cantidad de usuarios activos (no bloqueados) con el rol dado; sostiene la regla del último Admin activo. */
+    long countByRolAndBloqueadoFalse(Rol rol);
 }
