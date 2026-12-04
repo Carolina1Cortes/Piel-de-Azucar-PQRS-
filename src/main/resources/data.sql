@@ -1,6 +1,8 @@
 -- =====================================================================
 -- APOLO - Datos de prueba para desarrollo y sustentación
 -- Idempotente: MERGE ... KEY(id) permite ejecutarlo en cada arranque.
+-- Excepción (M3, CU-05-HU-04): las plantillas semilla (ids 1 a 4) usan INSERT ... WHERE NOT EXISTS
+-- para no revertir lo que el operador edite o inactive en ellas. Ver el bloque de plantilla_respuesta.
 -- Ids 1..999 reservados para estos datos. Fechas ubicadas en octubre de 2026.
 -- Contraseña de ambos usuarios de prueba: apolo2026
 -- =====================================================================
@@ -67,11 +69,22 @@ MERGE INTO tipo_consulta (id, descripcion, categoria, prioridad_por_defecto, aut
     (36, '¿Cómo puedo enviar un testimonio sobre mi experiencia?', 'SUGERENCIAS_FELICITACIONES', 'BAJA', 'AUTOMATICA', NULL),
     (37, 'Por clasificar manualmente', 'POR_CLASIFICAR', 'MEDIA', 'ATENCION_HUMANA', NULL);
 
-MERGE INTO plantilla_respuesta (id, nombre, categoria, asunto, cuerpo, palabras_clave, tipo_consulta_id, activa) KEY (id) VALUES
-    (1, 'Estado de pedido', 'PEDIDOS', 'Estado de tu pedido en Piel de Azúcar', 'Hola {nombre}, gracias por escribirnos. Tu pedido está en proceso y te avisaremos apenas salga. Cualquier duda, estamos pendientes.', 'pedido,estado,orden', 1, TRUE),
-    (2, 'Modo de uso', 'PRODUCTOS_USO', 'Cómo usar tu producto', 'Hola {nombre}, te compartimos el modo de uso recomendado: aplica sobre el rostro limpio y seco, y complementa con protector solar durante el día.', 'uso,aplicar,rutina,modo', 11, TRUE),
-    (3, 'Solicitud de cambio o devolución', 'CAMBIOS_DEVOLUCIONES', 'Tu solicitud de cambio o devolución', 'Hola {nombre}, recibimos tu solicitud. Para continuar, cuéntanos el número de pedido y envíanos una foto del producto.', 'cambio,devolucion,devolver', 22, TRUE),
-    (4, 'Agradecimiento por sugerencia o felicitación', 'SUGERENCIAS_FELICITACIONES', '¡Gracias por escribirnos!', 'Hola {nombre}, gracias por tu mensaje. Lo compartiremos con todo el equipo de Piel de Azúcar.', 'gracias,felicitacion,sugerencia', 35, TRUE);
+-- CU-05-HU-04 (M3): las 4 plantillas semilla (ids 1 a 4) se insertan solo si aún no existen.
+-- A diferencia del resto de tablas, aquí NO se usa MERGE ... KEY(id): el MERGE sobrescribe la fila
+-- en cada arranque y revertiría lo que el operador edite o inactive. Con INSERT ... WHERE NOT EXISTS
+-- una base nueva carga las 4 plantillas, pero los cambios hechos desde la aplicación sobreviven al reinicio.
+INSERT INTO plantilla_respuesta (id, nombre, categoria, asunto, cuerpo, palabras_clave, tipo_consulta_id, activa)
+    SELECT 1, 'Estado de pedido', 'PEDIDOS', 'Estado de tu pedido en Piel de Azúcar', 'Hola {nombre}, gracias por escribirnos. Tu pedido está en proceso y te avisaremos apenas salga. Cualquier duda, estamos pendientes.', 'pedido,estado,orden', 1, TRUE
+    WHERE NOT EXISTS (SELECT 1 FROM plantilla_respuesta WHERE id = 1);
+INSERT INTO plantilla_respuesta (id, nombre, categoria, asunto, cuerpo, palabras_clave, tipo_consulta_id, activa)
+    SELECT 2, 'Modo de uso', 'PRODUCTOS_USO', 'Cómo usar tu producto', 'Hola {nombre}, te compartimos el modo de uso recomendado: aplica sobre el rostro limpio y seco, y complementa con protector solar durante el día.', 'uso,aplicar,rutina,modo', 11, TRUE
+    WHERE NOT EXISTS (SELECT 1 FROM plantilla_respuesta WHERE id = 2);
+INSERT INTO plantilla_respuesta (id, nombre, categoria, asunto, cuerpo, palabras_clave, tipo_consulta_id, activa)
+    SELECT 3, 'Solicitud de cambio o devolución', 'CAMBIOS_DEVOLUCIONES', 'Tu solicitud de cambio o devolución', 'Hola {nombre}, recibimos tu solicitud. Para continuar, cuéntanos el número de pedido y envíanos una foto del producto.', 'cambio,devolucion,devolver', 22, TRUE
+    WHERE NOT EXISTS (SELECT 1 FROM plantilla_respuesta WHERE id = 3);
+INSERT INTO plantilla_respuesta (id, nombre, categoria, asunto, cuerpo, palabras_clave, tipo_consulta_id, activa)
+    SELECT 4, 'Agradecimiento por sugerencia o felicitación', 'SUGERENCIAS_FELICITACIONES', '¡Gracias por escribirnos!', 'Hola {nombre}, gracias por tu mensaje. Lo compartiremos con todo el equipo de Piel de Azúcar.', 'gracias,felicitacion,sugerencia', 35, TRUE
+    WHERE NOT EXISTS (SELECT 1 FROM plantilla_respuesta WHERE id = 4);
 
 MERGE INTO pqrs (id, id_externo, radicado, canal, fecha_llegada, asunto, estado, prioridad, fecha_limite, descripcion_solucion, fecha_resolucion, cliente_id, tipo_consulta_id, responsable_id, resuelta_por_id) KEY (id) VALUES
     (1, 'gmail-msg-001', 'PQRS-2026-000001', 'GMAIL', '2026-10-19 09:15:00', '¿Cuándo llega mi pedido #1042?', 'PENDIENTE', 'ALTA', '2026-11-10', NULL, NULL, 1, 2, NULL, NULL),
