@@ -169,3 +169,5 @@ UPDATE plantilla_respuesta p SET categoria = COALESCE(
 -- Por ahora el lector IMAP tambien guarda ese Message-ID en id_externo (dedup por UNIQUE); esta columna
 -- queda disponible para cuando se mapee en el dominio y se persista el hilo de forma explicita.
 ALTER TABLE pqrs ADD COLUMN IF NOT EXISTS referencia_hilo VARCHAR(255);
+-- CU-03-HU-07: control optimista de concurrencia; las filas existentes arrancan en version 0
+ALTER TABLE pqrs ADD COLUMN IF NOT EXISTS version BIGINT DEFAULT 0 NOT NULL;
