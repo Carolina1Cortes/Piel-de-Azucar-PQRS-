@@ -69,6 +69,14 @@ public class GmailCanal implements CanalMensajeria {
                 helper.addAttachment(anexo.nombreArchivo(),
                         new ByteArrayResource(anexo.contenido()), anexo.tipoMime());
             }
+            // CU-02-HU-03: si la PQRS guarda el Message-ID del correo entrante (solo el flujo IMAP lo tiene),
+            // se fija como In-Reply-To y References tal cual (con sus angulos) para que la respuesta caiga en el
+            // mismo hilo de la persona cliente. Si no hay referencia (simulador), se envia sin esas cabeceras.
+            String referenciaHilo = mensaje.getPqrs().getReferenciaHilo();
+            if (StringUtils.hasText(referenciaHilo)) {
+                mime.setHeader("In-Reply-To", referenciaHilo);
+                mime.setHeader("References", referenciaHilo);
+            }
         } catch (MessagingException e) {
             throw new IllegalStateException("No se pudo preparar el correo de respuesta de la PQRS "
                     + mensaje.getPqrs().getId() + " por SMTP de Gmail", e);
