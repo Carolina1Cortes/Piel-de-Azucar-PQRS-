@@ -34,6 +34,11 @@
         </select>
         <p class="nota">La plantilla se sugiere a los agentes en los casos de este tipo de consulta.</p>
 
+        <label for="palabrasClave">Palabras clave (opcional)</label>
+        <input id="palabrasClave" type="text" th:field="*{palabrasClave}">
+        <p class="error-campo" th:if="${#fields.hasErrors('palabrasClave')}" th:errors="*{palabrasClave}">Error</p>
+        <p class="nota">Sepáralas por coma. Sin tipo de consulta ni palabras clave la plantilla solo se sugiere por categoría.</p>
+
         <label for="asunto">Asunto</label>
         <input id="asunto" type="text" th:field="*{asunto}">
         <p class="error-campo" th:if="${#fields.hasErrors('asunto')}" th:errors="*{asunto}">Error</p>
