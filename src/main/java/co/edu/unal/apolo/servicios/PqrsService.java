@@ -31,6 +31,7 @@ import co.edu.unal.apolo.persistencia.MensajeRepository;
 import co.edu.unal.apolo.persistencia.PqrsRepository;
 import co.edu.unal.apolo.persistencia.UsuarioRepository;
 import co.edu.unal.apolo.servicios.DetalleCaso.MensajeVista;
+import co.edu.unal.apolo.servicios.DetalleCaso.OperadorDestino;
 import co.edu.unal.apolo.servicios.DetalleCaso.PasoVista;
 import co.edu.unal.apolo.servicios.DetalleCaso.ResolucionVista;
 import co.edu.unal.apolo.servicios.DetalleCaso.RegistroVista;
@@ -127,10 +128,17 @@ public class PqrsService {
         Optional<String> motivoNoResolver = motivoRechazoResolver(pqrs, usuario, protocoloIncompleto);
         ResolucionVista resolucion = pqrs.getEstado() == EstadoPqrs.RESUELTA ? resolucionVista(pqrs) : null;
 
+        Optional<String> motivoEscalar = motivoRechazoEscalar(pqrs, usuario);
+        Optional<String> motivoDelegar = motivoRechazoDelegar(pqrs, usuario);
+        boolean puedeDelegar = motivoDelegar.isEmpty();
+        List<OperadorDestino> operadoresDestino = puedeDelegar ? operadoresDestino(pqrs) : List.of();
+
         return new DetalleCaso(pqrs, mensajes, bitacora, diasRestantes, esCriticoSinAsignar(pqrs),
                 puedeTomar, motivoRechazo.isEmpty(), motivoRechazo.orElse(null), protocolo, puedeCompletarPasos,
                 motivoNoResolver.isEmpty(), motivoNoResolver.orElse(null), resolucion,
-                motivoRechazoNota(pqrs, usuario).orElse(null), adjuntoService.tamanoMaximoLegible(pqrs.getCanal()));
+                motivoRechazoNota(pqrs, usuario).orElse(null), adjuntoService.tamanoMaximoLegible(pqrs.getCanal()),
+                motivoEscalar.isEmpty(), motivoEscalar.orElse(null), puedeDelegar, motivoDelegar.orElse(null),
+                operadoresDestino);
     }
 
     /**
@@ -212,6 +220,49 @@ public class PqrsService {
     }
 
     /**
+     * Escala un caso (CU-03-HU-05): lo pasa a estado ESCALADA con una nota interna obligatoria.
+     * Solo el responsable actual o un ADMIN pueden escalar. La obligatoriedad de la nota la impone
+     * {@link TipoAccion#ESCALADA} via {@code exigeNotaInterna() == true}.
+     */
+    @Transactional
+    public Pqrs escalarCaso(Long pqrsId, String correoUsuario, String nota) {
+        Pqrs pqrs = buscarPorId(pqrsId);
+        Usuario usuario = buscarUsuario(correoUsuario);
+        motivoRechazoEscalar(pqrs, usuario).ifPresent(motivo -> {
+            throw new ReglaNegocioException(motivo);
+        });
+        cambiarEstado(pqrs, usuario, EstadoPqrs.ESCALADA, TipoAccion.ESCALADA, nota);
+        return pqrs;
+    }
+
+    /**
+     * Delega un caso a otro operador no bloqueado (CU-03-HU-06): cambia el responsable y deja el caso en
+     * estado DELEGADA. No exige que el ejecutor sea el responsable actual, de modo que un admin u otro operador
+     * habilitado puede sacar los casos abiertos de un operador bloqueado. El estado resultante es DELEGADA
+     * (coherente con data.sql, donde la PQRS id 8 está en DELEGADA con un responsable asignado).
+     */
+    @Transactional
+    public Pqrs delegarCaso(Long pqrsId, String correoUsuario, Long operadorDestinoId) {
+        Pqrs pqrs = buscarPorId(pqrsId);
+        Usuario usuario = buscarUsuario(correoUsuario);
+        motivoRechazoDelegar(pqrs, usuario).ifPresent(motivo -> {
+            throw new ReglaNegocioException(motivo);
+        });
+        Usuario destino = usuarioRepository.findById(operadorDestinoId)
+                .orElseThrow(() -> new ReglaNegocioException("El operador destino no existe"));
+        if (destino.isBloqueado()) {
+            throw new ReglaNegocioException("No puedes delegar a un operador bloqueado");
+        }
+        if (pqrs.getResponsable() != null && pqrs.getResponsable().getId().equals(destino.getId())) {
+            throw new ReglaNegocioException("El caso ya lo atiende ese operador");
+        }
+        pqrs.setResponsable(destino);
+        cambiarEstado(pqrs, usuario, EstadoPqrs.DELEGADA, TipoAccion.DELEGADA,
+                "Delegado a " + destino.getNombre(), null);
+        return pqrs;
+    }
+
+    /**
      * Marca como completado un paso del protocolo de un caso crítico. Se guarda como registro de bitácora
      * (motivo = nombre del paso); no se puede desmarcar.
      */
@@ -243,6 +294,43 @@ public class PqrsService {
             return Optional.of("El caso lo atiende otra persona");
         }
         return Optional.empty();
+    }
+
+    private Optional<String> motivoRechazoEscalar(Pqrs pqrs, Usuario usuario) {
+        if (usuario.isBloqueado()) {
+            return Optional.of("El operador está bloqueado y no puede escalar casos");
+        }
+        if (pqrs.getEstado() == EstadoPqrs.RESUELTA) {
+            return Optional.of("El caso ya fue resuelto");
+        }
+        Usuario responsable = pqrs.getResponsable();
+        if (responsable == null) {
+            return Optional.of("Toma el caso antes de escalarlo");
+        }
+        if (!responsable.getId().equals(usuario.getId()) && usuario.getRol() != Rol.ADMIN) {
+            return Optional.of("El caso lo atiende otra persona");
+        }
+        return Optional.empty();
+    }
+
+    private Optional<String> motivoRechazoDelegar(Pqrs pqrs, Usuario usuario) {
+        if (usuario.isBloqueado()) {
+            return Optional.of("El operador está bloqueado y no puede delegar casos");
+        }
+        if (pqrs.getEstado() == EstadoPqrs.RESUELTA) {
+            return Optional.of("El caso ya fue resuelto");
+        }
+        return Optional.empty();
+    }
+
+    /** Operadores no bloqueados a los que se puede delegar el caso, sin el responsable actual; nunca expone datos de clientes. */
+    private List<OperadorDestino> operadoresDestino(Pqrs pqrs) {
+        Long responsableId = pqrs.getResponsable() == null ? null : pqrs.getResponsable().getId();
+        return usuarioRepository.findAll().stream()
+                .filter(u -> !u.isBloqueado())
+                .filter(u -> responsableId == null || !responsableId.equals(u.getId()))
+                .map(u -> new OperadorDestino(u.getId(), u.getNombre()))
+                .toList();
     }
 
     /**
