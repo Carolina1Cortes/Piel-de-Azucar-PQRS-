@@ -165,3 +165,7 @@ ALTER TABLE plantilla_respuesta ADD CONSTRAINT ck_plantilla_categoria CHECK (cat
 UPDATE plantilla_respuesta p SET categoria = COALESCE(
     (SELECT t.categoria FROM tipo_consulta t WHERE t.id = p.tipo_consulta_id), 'POR_CLASIFICAR')
     WHERE categoria IS NULL;
+-- CU-01-HU-03: guarda el Message-ID original del correo entrante para poder responder en el mismo hilo.
+-- Por ahora el lector IMAP tambien guarda ese Message-ID en id_externo (dedup por UNIQUE); esta columna
+-- queda disponible para cuando se mapee en el dominio y se persista el hilo de forma explicita.
+ALTER TABLE pqrs ADD COLUMN IF NOT EXISTS referencia_hilo VARCHAR(255);
