@@ -93,12 +93,18 @@ class CasoControllerTest {
     void unCasoTomadoNoMuestraElBannerYHabilitaElEnvio() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
 
-        mockMvc.perform(get("/pqrs/10"))
+        String html = mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("Automatización pausada"))))
                 .andExpect(content().string(not(containsString("Tomar caso"))))
-                .andExpect(content().string(not(containsString("disabled"))))
-                .andExpect(content().string(containsString("Enviar respuesta")));
+                .andExpect(content().string(containsString("Enviar respuesta")))
+                .andReturn().getResponse().getContentAsString();
+
+        // El formulario de respuesta (y solo ese) debe quedar habilitado para un caso tomado.
+        // No afirmamos sobre todo el documento porque hay otras secciones (escalar/delegar)
+        // que legítimamente pueden estar deshabilitadas.
+        assertThat(tag(html, "id=\"cuerpo\"")).doesNotContain("disabled");
+        assertThat(boton(html, "Enviar respuesta")).doesNotContain("disabled");
     }
 
     @Test
@@ -362,12 +368,16 @@ class CasoControllerTest {
     void elCasoMuestraElFormularioDeNotaHabilitadoYAvisaQueEsInterna() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
 
-        mockMvc.perform(get("/pqrs/10"))
+        String html = mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Solo la ve el equipo")))
                 .andExpect(content().string(containsString("/pqrs/10/notas")))
                 .andExpect(content().string(containsString("Guardar nota")))
-                .andExpect(content().string(not(containsString("disabled"))));
+                .andReturn().getResponse().getContentAsString();
+
+        // El formulario de nota interna (y solo ese) debe quedar habilitado para un caso tomado.
+        assertThat(tag(html, "id=\"notaInterna\"")).doesNotContain("disabled");
+        assertThat(boton(html, "Guardar nota")).doesNotContain("disabled");
     }
 
     @Test
@@ -492,6 +502,27 @@ class CasoControllerTest {
         return detalle(criticoSinAsignar, puedeTomar, puedeResponder, motivo, null);
     }
 
+    // Devuelve la etiqueta HTML (desde '<' hasta '>') que contiene el marcador indicado,
+    // para poder afirmar sobre un control concreto en vez de sobre todo el documento.
+    private String tag(String html, String marcador) {
+        int pos = html.indexOf(marcador);
+        assertThat(pos).as("marcador '%s' presente en el HTML", marcador).isGreaterThanOrEqualTo(0);
+        int inicio = html.lastIndexOf('<', pos);
+        int fin = html.indexOf('>', pos);
+        assertThat(inicio).isGreaterThanOrEqualTo(0);
+        assertThat(fin).isGreaterThan(inicio);
+        return html.substring(inicio, fin + 1);
+    }
+
+    // Devuelve la etiqueta <button> cuyo contenido es la etiqueta indicada.
+    private String boton(String html, String etiqueta) {
+        int textoPos = html.indexOf(">" + etiqueta + "</button>");
+        assertThat(textoPos).as("botón '%s' presente en el HTML", etiqueta).isGreaterThanOrEqualTo(0);
+        int inicio = html.lastIndexOf("<button", textoPos);
+        assertThat(inicio).isGreaterThanOrEqualTo(0);
+        return html.substring(inicio, textoPos + 1);
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void responderConAdjuntosLosPasaAlServicio() throws Exception {
@@ -582,5 +613,108 @@ class CasoControllerTest {
         DetalleCaso base = detalle(false, false, true, null);
         return new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(), base.diasHabilesRestantes(), false, false,
                 true, null, base.protocolo(), false, puedeResolver, motivoNoResolver, resolucion, null);
+    }
+
+    // ---------- escalar (CU-03-HU-05) y delegar (CU-03-HU-06)
+
+    @Test
+    void escalarLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "Supera lo que puedo resolver."))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeOk", "Caso escalado."));
+
+        verify(pqrsService).escalarCaso(10L, CORREO, "Supera lo que puedo resolver.");
+    }
+
+    @Test
+    void escalarSinNotaVuelveAlFormularioConElError() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+
+        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "   "))
+                .andExpect(status().isOk())
+                .andExpect(view().name("caso"))
+                .andExpect(model().attributeHasFieldErrors("escalarFormulario", "nota"));
+
+        verify(pqrsService, never()).escalarCaso(any(), any(), any());
+    }
+
+    @Test
+    void siElServicioRechazaEscalarMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("Toma el caso antes de escalarlo"))
+                .when(pqrsService).escalarCaso(10L, CORREO, "Nota");
+
+        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "Nota"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "Toma el caso antes de escalarlo"));
+    }
+
+    @Test
+    void escalarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/escalar").param("nota", "Nota"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).escalarCaso(any(), any(), any());
+    }
+
+    @Test
+    void delegarLlamaAlServicioConElOperadorDestinoYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/delegar").with(csrf()).param("operadorDestinoId", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeOk", "Caso delegado."));
+
+        verify(pqrsService).delegarCaso(10L, CORREO, 5L);
+    }
+
+    @Test
+    void siElServicioRechazaDelegarMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("No puedes delegar a un operador bloqueado"))
+                .when(pqrsService).delegarCaso(10L, CORREO, 5L);
+
+        mockMvc.perform(post("/pqrs/10/delegar").with(csrf()).param("operadorDestinoId", "5"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "No puedes delegar a un operador bloqueado"));
+    }
+
+    @Test
+    void delegarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/delegar").param("operadorDestinoId", "5"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).delegarCaso(any(), any(), any());
+    }
+
+    @Test
+    void elCasoMuestraLosFormulariosDeEscalarYDelegarConSusOperadores() throws Exception {
+        DetalleCaso base = detalle(false, false, true, null);
+        List<DetalleCaso.OperadorDestino> destinos = List.of(
+                new DetalleCaso.OperadorDestino(5L, "Operador Cinco"),
+                new DetalleCaso.OperadorDestino(7L, "Administración"));
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(),
+                base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true, null, null, null,
+                null, true, null, true, null, destinos));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Escalar caso")))
+                .andExpect(content().string(containsString("/pqrs/10/escalar")))
+                .andExpect(content().string(containsString("Delegar caso")))
+                .andExpect(content().string(containsString("/pqrs/10/delegar")))
+                .andExpect(content().string(containsString("Operador Cinco")))
+                .andExpect(content().string(containsString("Administración")));
+    }
+
+    @Test
+    void siNoSePuedeEscalarNiDelegarSeExplicaElMotivo() throws Exception {
+        DetalleCaso base = detalle(false, false, true, null);
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(),
+                base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true, null, null, null,
+                null, false, "Toma el caso antes de escalarlo", false, "El caso ya fue resuelto", List.of()));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Toma el caso antes de escalarlo")))
+                .andExpect(content().string(containsString("El caso ya fue resuelto")));
     }
 }

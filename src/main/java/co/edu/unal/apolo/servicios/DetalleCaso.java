@@ -24,6 +24,11 @@ import co.edu.unal.apolo.dominio.TipoAccion;
  * @param resolucion               cómo se resolvió el caso (nulo mientras no esté resuelto)
  * @param motivoNotaBloqueada      por qué no puede agregar una nota interna (nulo si puede)
  * @param tamanoMaximoAdjuntos     tamaño máximo de los adjuntos en el canal del caso, listo para mostrar (nulo si no aplica)
+ * @param puedeEscalar             el operador actual puede escalar el caso (CU-03-HU-05)
+ * @param motivoEscalarBloqueado   por qué no puede escalarlo (nulo si puede)
+ * @param puedeDelegar             el operador actual puede delegar el caso a otro operador (CU-03-HU-06)
+ * @param motivoDelegarBloqueado   por qué no puede delegarlo (nulo si puede)
+ * @param operadoresDestino        operadores a los que se puede delegar (solo id y nombre, sin datos de clientes; vacío si no puede delegar)
  */
 public record DetalleCaso(
         Pqrs pqrs,
@@ -40,7 +45,26 @@ public record DetalleCaso(
         String motivoResolverBloqueado,
         ResolucionVista resolucion,
         String motivoNotaBloqueada,
-        String tamanoMaximoAdjuntos) {
+        String tamanoMaximoAdjuntos,
+        boolean puedeEscalar,
+        String motivoEscalarBloqueado,
+        boolean puedeDelegar,
+        String motivoDelegarBloqueado,
+        List<OperadorDestino> operadoresDestino) {
+
+    /**
+     * Sin los datos de escalar y delegar (M9): se conserva para no romper a quien ya construía el detalle así.
+     * Rellena los campos de escalar y delegar con valores seguros (no se puede, sin operadores destino).
+     */
+    public DetalleCaso(Pqrs pqrs, List<MensajeVista> mensajes, List<RegistroVista> bitacora, int diasHabilesRestantes,
+                       boolean criticoSinAsignar, boolean puedeTomar, boolean puedeResponder,
+                       String motivoRespuestaBloqueada, List<PasoVista> protocolo, boolean puedeCompletarPasos,
+                       boolean puedeResolver, String motivoResolverBloqueado, ResolucionVista resolucion,
+                       String motivoNotaBloqueada, String tamanoMaximoAdjuntos) {
+        this(pqrs, mensajes, bitacora, diasHabilesRestantes, criticoSinAsignar, puedeTomar, puedeResponder,
+                motivoRespuestaBloqueada, protocolo, puedeCompletarPasos, puedeResolver, motivoResolverBloqueado,
+                resolucion, motivoNotaBloqueada, tamanoMaximoAdjuntos, false, null, false, null, List.of());
+    }
 
     /** Sin información de adjuntos (se conserva para no romper a quien ya construía el detalle así). */
     public DetalleCaso(Pqrs pqrs, List<MensajeVista> mensajes, List<RegistroVista> bitacora, int diasHabilesRestantes,
@@ -56,6 +80,10 @@ public record DetalleCaso(
     /** El operador actual puede agregar una nota interna al caso. */
     public boolean puedeAgregarNota() {
         return motivoNotaBloqueada == null;
+    }
+
+    /** Un operador al que se puede delegar el caso; solo su id y su nombre, sin datos de clientes. */
+    public record OperadorDestino(Long id, String nombre) {
     }
 
     /**
