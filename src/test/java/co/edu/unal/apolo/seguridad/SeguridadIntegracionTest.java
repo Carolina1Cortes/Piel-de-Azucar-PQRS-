@@ -98,4 +98,30 @@ class SeguridadIntegracionTest {
         mockMvc.perform(get("/plantillas"))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @WithMockUser(username = "operador1@pieldeazucar.co", roles = "OPERADOR")
+    void unOperadorNoPuedeVerNiModificarLosOperadores() throws Exception {
+        for (String ruta : new String[] {"/operadores", "/operadores/nuevo", "/operadores/1"}) {
+            mockMvc.perform(get(ruta))
+                    .andExpect(status().isForbidden());
+        }
+        // Con token CSRF válido: el 403 se debe al rol, no a la falta de token.
+        for (String ruta : new String[] {"/operadores", "/operadores/1", "/operadores/1/bloquear",
+                "/operadores/1/desbloquear"}) {
+            mockMvc.perform(post(ruta).with(csrf())
+                            .param("nombre", "Ana")
+                            .param("correo", "ana@pieldeazucar.co")
+                            .param("rol", "OPERADOR")
+                            .param("contrasena", "clave1234"))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "paula@pieldeazucar.co", roles = "ADMIN")
+    void elAdminAdministraLosOperadores() throws Exception {
+        mockMvc.perform(get("/operadores"))
+                .andExpect(status().isOk());
+    }
 }

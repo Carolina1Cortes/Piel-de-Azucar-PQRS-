@@ -26,6 +26,8 @@ public class SeguridadConfig {
                         .requestMatchers(antMatcher("/login"), antMatcher("/css/**"), antMatcher("/error")).permitAll()
                         // CU-05-HU-01: el módulo de plantillas es solo del Líder de Servicio (rol Admin).
                         .requestMatchers(antMatcher("/plantillas/**"), antMatcher("/plantillas")).hasRole("ADMIN")
+                        // CU-06: el módulo de operadores es solo del Admin.
+                        .requestMatchers(antMatcher("/operadores/**"), antMatcher("/operadores")).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .formLogin(formulario -> formulario
                         .loginPage("/login")

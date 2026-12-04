@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APOLO · Operador</title>
+    <link rel="stylesheet" th:href="@{/css/apolo.css}">
+</head>
+<body>
+<header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
+<main>
+    <p><a th:href="@{/operadores}">← Volver a los operadores</a></p>
+    <h2 th:text="${operadorId == null} ? 'Nuevo operador' : 'Editar operador'">Nuevo operador</h2>
+
+    <form th:action="${operadorId == null} ? @{/operadores} : @{/operadores/{id}(id=${operadorId})}"
+          th:object="${formulario}" method="post" class="formulario">
+        <div class="mensaje error" th:if="${#fields.hasGlobalErrors()}" th:each="e : ${#fields.globalErrors()}" th:text="${e}">Error</div>
+
+        <label for="nombre">Nombre</label>
+        <input id="nombre" type="text" th:field="*{nombre}">
+        <p class="error-campo" th:if="${#fields.hasErrors('nombre')}" th:errors="*{nombre}">Error</p>
+
+        <div th:if="${operadorId == null}">
+            <label for="correo">Correo</label>
+            <input id="correo" type="email" th:field="*{correo}">
+            <p class="error-campo" th:if="${#fields.hasErrors('correo')}" th:errors="*{correo}">Error</p>
+        </div>
+        <div th:if="${operadorId != null}">
+            <label>Correo</label>
+            <p th:text="${correo}">paula@pieldeazucar.co</p>
+            <p class="nota" th:text="${bloqueado} ? 'Estado: Bloqueado' : 'Estado: Activo'">Estado: Activo</p>
+            <p class="nota">El correo no se puede cambiar. El cambio de contraseña es una tarea aparte.</p>
+        </div>
+
+        <label for="rol">Rol</label>
+        <select id="rol" th:field="*{rol}">
+            <option value="">Elige un rol…</option>
+            <option th:each="r : ${roles}" th:value="${r}" th:text="${r.etiqueta}">Operador</option>
+        </select>
+        <p class="error-campo" th:if="${#fields.hasErrors('rol')}" th:errors="*{rol}">Error</p>
+
+        <div th:if="${operadorId == null}">
+            <label for="contrasena">Contraseña inicial</label>
+            <input id="contrasena" type="password" th:field="*{contrasena}">
+            <p class="error-campo" th:if="${#fields.hasErrors('contrasena')}" th:errors="*{contrasena}">Error</p>
+            <p class="nota">Mínimo 8 caracteres. La persona usuaria podrá cambiarla más adelante.</p>
+        </div>
+
+        <button class="boton" type="submit">Guardar usuario</button>
+    </form>
+</main>
+</body>
+</html>
