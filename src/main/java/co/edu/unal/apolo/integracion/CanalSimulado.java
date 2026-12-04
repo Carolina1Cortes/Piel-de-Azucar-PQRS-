@@ -4,7 +4,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 import co.edu.unal.apolo.dominio.Adjunto;
@@ -13,13 +13,17 @@ import co.edu.unal.apolo.dominio.Mensaje;
 /**
  * Canal de prueba: no sale a internet, solo deja el envío en el log.
  * Permite que la aplicación sea útil sin credenciales de Gmail.
- * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} está vacío o ausente:
- * {@code havingValue=""} casa con el valor vacío (el default versionado en {@code application.properties})
- * y {@code matchIfMissing=true} cubre la ausencia. Cuando esa propiedad trae un usuario no vacío se activa
- * {@link GmailCanal} (vía {@link UsuarioGmailConfigurado}) en su lugar, de modo que nunca hay dos beans a la vez (CU-02-HU-03).
+ * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} está ausente, vacío
+ * o solo con espacios, gracias a {@link UsuarioGmailNoConfigurado} (el negado exacto de
+ * {@link UsuarioGmailConfigurado}, que verifica {@code !StringUtils.hasText(apolo.gmail.usuario)}).
+ * No se usa {@code @ConditionalOnProperty(havingValue = "")} porque esa anotación casa con cualquier valor
+ * presente distinto de {@code false} (incluido un usuario real), lo que activaría este bean junto con
+ * {@link GmailCanal}. Al usar el negado exacto, exactamente uno de los dos beans del puerto queda activo en
+ * todas las filas: con un usuario no vacío se activa {@link GmailCanal} y aquí no, de modo que nunca hay dos
+ * beans a la vez (CU-02-HU-03).
  */
 @Component
-@ConditionalOnProperty(name = "apolo.gmail.usuario", havingValue = "", matchIfMissing = true)
+@Conditional(UsuarioGmailNoConfigurado.class)
 public class CanalSimulado implements CanalMensajeria {
 
     private static final Logger LOG = LoggerFactory.getLogger(CanalSimulado.class);
