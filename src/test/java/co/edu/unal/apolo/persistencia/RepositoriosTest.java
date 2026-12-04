@@ -166,6 +166,41 @@ class RepositoriosTest {
         assertThat(pqrsRepository.findByResponsableId(operadorId)).hasSize(4);
     }
 
+    @Test
+    void unOperadorConCasosSoloVeLosSuyosMasLosSinResponsable() {
+        Long operador1 = usuarioRepository.findByCorreo("operador1@pieldeazucar.co").orElseThrow().getId();
+
+        List<Pqrs> visibles = pqrsRepository.findVisiblesParaOperadorConDetalle(operador1);
+
+        assertThat(visibles).hasSize(8);
+        assertThat(visibles).allMatch(p -> p.getResponsable() == null || p.getResponsable().getId().equals(operador1));
+        assertThat(visibles).extracting(Pqrs::getFechaLimite).isSorted();
+        assertThat(visibles.get(0).getCliente().getNombre()).isNotBlank();
+        assertThat(visibles.get(0).getTipoConsulta().getCategoria()).isNotNull();
+    }
+
+    @Test
+    void unOperadorSinCasosSoloVeLosSinResponsable() {
+        Long operador2 = usuarioRepository.findByCorreo("operador2@pieldeazucar.co").orElseThrow().getId();
+
+        List<Pqrs> visibles = pqrsRepository.findVisiblesParaOperadorConDetalle(operador2);
+
+        assertThat(visibles).hasSize(4);
+        assertThat(visibles).allMatch(p -> p.getResponsable() == null);
+        assertThat(visibles).extracting(Pqrs::getFechaLimite).isSorted();
+    }
+
+    @Test
+    void laBandejaCriticaDeUnOperadorSoloTraeLaCriticaSinAsignar() {
+        Long operador1 = usuarioRepository.findByCorreo("operador1@pieldeazucar.co").orElseThrow().getId();
+        Long operador2 = usuarioRepository.findByCorreo("operador2@pieldeazucar.co").orElseThrow().getId();
+
+        assertThat(pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(operador1, Prioridad.CRITICA))
+                .extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002");
+        assertThat(pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(operador2, Prioridad.CRITICA))
+                .extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002");
+    }
+
     // ---------- mensajes, adjuntos, bitácora, festivos, plantillas
 
     @Test
