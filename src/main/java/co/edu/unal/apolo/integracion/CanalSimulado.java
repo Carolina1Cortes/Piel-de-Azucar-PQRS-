@@ -13,8 +13,10 @@ import co.edu.unal.apolo.dominio.Mensaje;
 /**
  * Canal de prueba: no sale a internet, solo deja el envío en el log.
  * Permite que la aplicación sea útil sin credenciales de Gmail.
- * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} está vacío o ausente;
- * cuando esa propiedad trae un usuario, se activa {@link GmailCanal} en su lugar (CU-02-HU-03).
+ * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} está vacío o ausente:
+ * {@code havingValue=""} casa con el valor vacío (el default versionado en {@code application.properties})
+ * y {@code matchIfMissing=true} cubre la ausencia. Cuando esa propiedad trae un usuario no vacío se activa
+ * {@link GmailCanal} (vía {@link UsuarioGmailConfigurado}) en su lugar, de modo que nunca hay dos beans a la vez (CU-02-HU-03).
  */
 @Component
 @ConditionalOnProperty(name = "apolo.gmail.usuario", havingValue = "", matchIfMissing = true)

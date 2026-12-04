@@ -7,11 +7,12 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import co.edu.unal.apolo.configuracion.AdjuntosPropiedades;
 import co.edu.unal.apolo.dominio.Adjunto;
@@ -23,13 +24,14 @@ import jakarta.mail.internet.MimeMessage;
 
 /**
  * Canal real que responde a la persona cliente por SMTP de Gmail (CU-02-HU-03).
- * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} trae un usuario no vacío;
- * cuando esa propiedad falta o está vacía, se activa {@link CanalSimulado} en su lugar.
+ * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} trae un usuario no vacío
+ * (lo decide {@link UsuarioGmailConfigurado}); cuando esa propiedad falta o está vacía, se activa
+ * {@link CanalSimulado} en su lugar, de modo que nunca hay dos beans del puerto a la vez.
  * Solo anexa adjuntos JPG, PNG o PDF cuya suma no supere el máximo del canal; el resto se ignora y se registra.
  * Los logs nunca imprimen la clave de aplicación ni el cuerpo completo del correo.
  */
 @Component
-@ConditionalOnProperty(name = "apolo.gmail.usuario")
+@Conditional(UsuarioGmailConfigurado.class)
 public class GmailCanal implements CanalMensajeria {
 
     private static final Logger LOG = LoggerFactory.getLogger(GmailCanal.class);
@@ -49,8 +51,12 @@ public class GmailCanal implements CanalMensajeria {
 
     @Override
     public void enviar(Mensaje mensaje, List<Adjunto> adjuntos) {
-        List<AdjuntoListo> anexos = seleccionarAdjuntos(adjuntos);
         String destinatario = mensaje.getPqrs().getCliente().getCorreo();
+        if (!StringUtils.hasText(destinatario)) {
+            throw new IllegalStateException("La PQRS " + mensaje.getPqrs().getId()
+                    + " no tiene correo de la persona cliente; no se puede responder por Gmail");
+        }
+        List<AdjuntoListo> anexos = seleccionarAdjuntos(adjuntos);
 
         MimeMessage mime = javaMailSender.createMimeMessage();
         try {
@@ -76,6 +82,10 @@ public class GmailCanal implements CanalMensajeria {
     /**
      * Deja solo los adjuntos JPG, PNG o PDF cuyo contenido, sumado, no supere el máximo del canal.
      * Los de tipo no permitido o que harían exceder el límite se ignoran y se registran con su motivo.
+     * El filtro de tipo usa {@code adjunto.getTipoMime()} (MIME declarado) y no vuelve a leer la firma de bytes:
+     * el MIME almacenado es confiable porque {@code AdjuntoService.guardar} lo fija a partir de
+     * {@code TipoAdjunto.detectar(nombre, contenido)} (detección por firma al guardar), así que aquí basta
+     * comparar contra los MIME de {@link TipoAdjunto} sin re-detectar el contenido.
      */
     private List<AdjuntoListo> seleccionarAdjuntos(List<Adjunto> adjuntos) {
         long maximoBytes = adjuntosPropiedades.tamanoMaximoPara(Canal.GMAIL).toBytes();
