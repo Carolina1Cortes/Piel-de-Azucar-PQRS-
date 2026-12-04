@@ -196,6 +196,33 @@ class RecepcionCorreoServiceTest {
     }
 
     @Test
+    void conMessageIdRealGuardaLaReferenciaDelHiloTalCual() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi envío", "¿Dónde está?", 3L,
+                "<msg-real@gmail.com>");
+
+        assertThat(pqrs.getReferenciaHilo()).isEqualTo("<msg-real@gmail.com>");
+    }
+
+    @Test
+    void conIdExternoEnBlancoNoGuardaReferenciaDelHilo() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi envío", "¿Dónde está?", 3L, "   ");
+
+        assertThat(pqrs.getReferenciaHilo()).isNull();
+    }
+
+    @Test
     void conIdExternoEnBlancoGeneraUnoConPrefijoSimulado() {
         when(tipoConsultaRepository.findById(3L))
                 .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));

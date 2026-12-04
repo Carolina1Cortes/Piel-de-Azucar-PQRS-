@@ -119,6 +119,30 @@ class GmailCanalTest {
     }
 
     @Test
+    void fijaInReplyToYReferencesCuandoLaPqrsTieneReferenciaDeHilo() throws Exception {
+        Mensaje mensaje = mensajeDePrueba("Respuesta a tu solicitud", "Hola, tu caso quedó resuelto.");
+        mensaje.getPqrs().setReferenciaHilo("<msg-real@gmail.com>");
+
+        gmailCanal.enviar(mensaje, List.of());
+
+        MimeMessage enviado = capturarEnvio();
+        assertThat(enviado.getHeader("In-Reply-To")[0]).isEqualTo("<msg-real@gmail.com>");
+        assertThat(enviado.getHeader("References")[0]).isEqualTo("<msg-real@gmail.com>");
+    }
+
+    @Test
+    void noFijaCabecerasDeHiloCuandoLaPqrsNoTieneReferencia() throws Exception {
+        Mensaje mensaje = mensajeDePrueba("Respuesta a tu solicitud", "Hola, tu caso quedó resuelto.");
+        // referenciaHilo queda null (camino del simulador): no hay hilo real que continuar.
+
+        gmailCanal.enviar(mensaje, List.of());
+
+        MimeMessage enviado = capturarEnvio();
+        assertThat(enviado.getHeader("In-Reply-To")).isNull();
+        assertThat(enviado.getHeader("References")).isNull();
+    }
+
+    @Test
     void nuncaAbreUnaConexionReal() {
         Mensaje mensaje = mensajeDePrueba("Asunto", "Cuerpo");
 
