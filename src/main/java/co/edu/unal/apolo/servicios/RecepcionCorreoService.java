@@ -1,0 +1,141 @@
+package co.edu.unal.apolo.servicios;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import co.edu.unal.apolo.dominio.Canal;
+import co.edu.unal.apolo.dominio.Cliente;
+import co.edu.unal.apolo.dominio.DireccionMensaje;
+import co.edu.unal.apolo.dominio.EstadoPqrs;
+import co.edu.unal.apolo.dominio.Mensaje;
+import co.edu.unal.apolo.dominio.Pqrs;
+import co.edu.unal.apolo.dominio.TipoConsulta;
+import co.edu.unal.apolo.integracion.CanalMensajeria;
+import co.edu.unal.apolo.persistencia.ClienteRepository;
+import co.edu.unal.apolo.persistencia.MensajeRepository;
+import co.edu.unal.apolo.persistencia.PqrsRepository;
+import co.edu.unal.apolo.persistencia.TipoConsultaRepository;
+
+/**
+ * Recepción genérica de un correo entrante (CU-01-HU-02): crea la PQRS con su persona cliente, su mensaje entrante,
+ * canal Gmail, la prioridad por defecto del tipo de consulta y la fecha límite en días hábiles, y envía el acuse de
+ * recibo. El tipo de consulta es opcional: si no llega, se clasifica automáticamente; si nada coincide, la PQRS
+ * queda en el tipo "Por clasificar manualmente". Este servicio lo reutilizará la entrada real por Gmail (M6).
+ */
+@Service
+public class RecepcionCorreoService {
+
+    private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private final ClienteRepository clienteRepository;
+    private final TipoConsultaRepository tipoConsultaRepository;
+    private final PqrsRepository pqrsRepository;
+    private final MensajeRepository mensajeRepository;
+    private final DiasHabilesService diasHabiles;
+    private final ClasificacionService clasificacionService;
+    private final Clock reloj;
+    private final CanalMensajeria canal;
+
+    public RecepcionCorreoService(ClienteRepository clienteRepository,
+                                  TipoConsultaRepository tipoConsultaRepository,
+                                  PqrsRepository pqrsRepository,
+                                  MensajeRepository mensajeRepository,
+                                  DiasHabilesService diasHabiles,
+                                  ClasificacionService clasificacionService,
+                                  Clock reloj,
+                                  CanalMensajeria canal) {
+        this.clienteRepository = clienteRepository;
+        this.tipoConsultaRepository = tipoConsultaRepository;
+        this.pqrsRepository = pqrsRepository;
+        this.mensajeRepository = mensajeRepository;
+        this.diasHabiles = diasHabiles;
+        this.clasificacionService = clasificacionService;
+        this.reloj = reloj;
+        this.canal = canal;
+    }
+
+    /**
+     * Recibe un correo y crea la PQRS. El {@code tipoConsultaId} es opcional: si viene (corrección manual del
+     * operador) se respeta ese tipo; si es {@code null}, se clasifica automáticamente por palabras clave.
+     */
+    @Transactional
+    public Pqrs recibir(String nombreCliente, String correoCliente, String asunto, String cuerpo,
+                        Long tipoConsultaId) {
+        exigirTexto(nombreCliente, "El nombre de la persona cliente es obligatorio");
+        exigirTexto(correoCliente, "El correo de la persona cliente es obligatorio");
+        exigirTexto(asunto, "El asunto es obligatorio");
+        exigirTexto(cuerpo, "El mensaje es obligatorio");
+
+        TipoConsulta tipo;
+        if (tipoConsultaId != null) {
+            tipo = tipoConsultaRepository.findById(tipoConsultaId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Tipo de consulta", tipoConsultaId));
+        } else {
+            tipo = clasificacionService.clasificar(asunto, cuerpo);
+        }
+
+        String correo = correoCliente.strip().toLowerCase();
+        Cliente cliente = clienteRepository.findByCorreo(correo).orElseGet(() -> {
+            Cliente nuevo = new Cliente();
+            nuevo.setNombre(nombreCliente.strip());
+            nuevo.setCorreo(correo);
+            clienteRepository.save(nuevo);
+            return nuevo;
+        });
+
+        LocalDateTime ahora = LocalDateTime.now(reloj);
+        Pqrs pqrs = new Pqrs();
+        pqrs.setIdExterno("simulado-" + UUID.randomUUID());
+        pqrs.setCanal(Canal.GMAIL);
+        pqrs.setFechaLlegada(ahora);
+        pqrs.setAsunto(asunto.strip());
+        pqrs.setEstado(EstadoPqrs.PENDIENTE);
+        pqrs.setPrioridad(tipo.getPrioridadPorDefecto());
+        pqrs.setFechaLimite(diasHabiles.calcularFechaLimite(ahora.toLocalDate()));
+        pqrs.setCliente(cliente);
+        pqrs.setTipoConsulta(tipo);
+        pqrsRepository.save(pqrs);
+        pqrs.setRadicado(generarRadicado(ahora.getYear(), pqrs.getId()));
+
+        Mensaje entrante = new Mensaje();
+        entrante.setPqrs(pqrs);
+        entrante.setFecha(ahora);
+        entrante.setAsunto(pqrs.getAsunto());
+        entrante.setCuerpo(cuerpo.strip());
+        entrante.setDireccion(DireccionMensaje.ENTRANTE);
+        entrante.setAutomatico(false);
+        mensajeRepository.save(entrante);
+
+        // Acuse de recibo, no respuesta de contenido: se envía también en casos críticos y por clasificar.
+        Mensaje confirmacion = new Mensaje();
+        confirmacion.setPqrs(pqrs);
+        confirmacion.setFecha(ahora);
+        confirmacion.setAsunto("Recibimos tu solicitud - Radicado " + pqrs.getRadicado());
+        confirmacion.setCuerpo("Hola " + cliente.getNombre() + ", recibimos tu solicitud con radicado "
+                + pqrs.getRadicado() + ". La atenderemos a más tardar el "
+                + pqrs.getFechaLimite().format(FORMATO_FECHA) + ". Guarda este número para cualquier consulta.");
+        confirmacion.setDireccion(DireccionMensaje.SALIENTE);
+        confirmacion.setAutomatico(true);
+        confirmacion.setAutor(null);
+        mensajeRepository.save(confirmacion);
+        canal.enviar(confirmacion);
+
+        return pqrs;
+    }
+
+    /** Radicado visible para la persona cliente: PQRS-AAAA-NNNNNN (año de llegada e id con ceros a la izquierda). */
+    static String generarRadicado(int anio, long id) {
+        return String.format("PQRS-%d-%06d", anio, id);
+    }
+
+    private void exigirTexto(String valor, String mensaje) {
+        if (valor == null || valor.isBlank()) {
+            throw new ReglaNegocioException(mensaje);
+        }
+    }
+}

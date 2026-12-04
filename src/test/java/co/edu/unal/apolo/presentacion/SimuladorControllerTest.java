@@ -67,9 +67,25 @@ class SimuladorControllerTest {
                         .param("cuerpo", "Hola"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("simulador"))
-                .andExpect(model().attributeHasFieldErrors("formulario", "correo", "asunto", "tipoConsultaId"));
+                .andExpect(model().attributeHasFieldErrors("formulario", "correo", "asunto"));
 
         verify(entradaSimuladaService, never()).registrarCorreoEntrante(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void unCorreoSinTipoIgualCreaElCasoYLlevaAlDetalle() throws Exception {
+        Pqrs creada = new Pqrs();
+        creada.setId(2000L);
+        when(entradaSimuladaService.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola", null))
+                .thenReturn(creada);
+
+        mockMvc.perform(post("/simulador").with(csrf())
+                        .param("nombre", "Ana Torres")
+                        .param("correo", "ana@example.com")
+                        .param("asunto", "Mi pedido")
+                        .param("cuerpo", "Hola"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/2000"));
     }
 
     @Test

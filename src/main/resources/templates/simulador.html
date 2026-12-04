@@ -11,8 +11,10 @@
 <main>
     <p><a th:href="@{/}">← Volver a la bandeja</a></p>
     <h2>Simular correo entrante</h2>
-    <p class="nota">Crea una PQRS como si hubiera llegado un correo por Gmail. No usa internet. La prioridad y el plazo
-        (15 días hábiles) salen del tipo de consulta elegido.</p>
+    <p class="nota">Crea una PQRS como si hubiera llegado un correo por Gmail. No usa internet. Elegir el tipo de
+        consulta es opcional: si lo dejas en blanco, el sistema lo clasifica automáticamente por el asunto y el mensaje
+        y, si nada coincide, queda "Por clasificar manualmente". La prioridad y el plazo (15 días hábiles) salen del
+        tipo de consulta resultante.</p>
 
     <form th:action="@{/simulador}" th:object="${formulario}" method="post" class="formulario">
         <div class="mensaje error" th:if="${#fields.hasGlobalErrors()}" th:each="e : ${#fields.globalErrors()}" th:text="${e}">Error</div>
@@ -25,9 +27,9 @@
         <input id="correo" type="email" th:field="*{correo}">
         <p class="error-campo" th:if="${#fields.hasErrors('correo')}" th:errors="*{correo}">Error</p>
 
-        <label for="tipoConsultaId">Tipo de consulta</label>
+        <label for="tipoConsultaId">Tipo de consulta (opcional)</label>
         <select id="tipoConsultaId" th:field="*{tipoConsultaId}">
-            <option value="">Elige un tipo…</option>
+            <option value="">Clasificar automáticamente</option>
             <option th:each="t : ${tipos}" th:value="${t.id}"
                     th:text="${t.categoria.etiqueta} + ' — ' + ${t.descripcion} + ' (' + ${t.prioridadPorDefecto.etiqueta} + ')'">Tipo</option>
         </select>
