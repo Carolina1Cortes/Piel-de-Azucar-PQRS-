@@ -1,0 +1,110 @@
+package co.edu.unal.apolo.integracion;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Component;
+
+import co.edu.unal.apolo.configuracion.AdjuntosPropiedades;
+import co.edu.unal.apolo.dominio.Adjunto;
+import co.edu.unal.apolo.dominio.Canal;
+import co.edu.unal.apolo.dominio.Mensaje;
+import co.edu.unal.apolo.dominio.TipoAdjunto;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+
+/**
+ * Canal real que responde a la persona cliente por SMTP de Gmail (CU-02-HU-03).
+ * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} trae un usuario no vacío;
+ * cuando esa propiedad falta o está vacía, se activa {@link CanalSimulado} en su lugar.
+ * Solo anexa adjuntos JPG, PNG o PDF cuya suma no supere el máximo del canal; el resto se ignora y se registra.
+ * Los logs nunca imprimen la clave de aplicación ni el cuerpo completo del correo.
+ */
+@Component
+@ConditionalOnProperty(name = "apolo.gmail.usuario")
+public class GmailCanal implements CanalMensajeria {
+
+    private static final Logger LOG = LoggerFactory.getLogger(GmailCanal.class);
+
+    private final JavaMailSender javaMailSender;
+    private final AlmacenArchivos almacenArchivos;
+    private final AdjuntosPropiedades adjuntosPropiedades;
+    private final String remitente;
+
+    public GmailCanal(JavaMailSender javaMailSender, AlmacenArchivos almacenArchivos,
+            AdjuntosPropiedades adjuntosPropiedades, @Value("${apolo.gmail.usuario:}") String remitente) {
+        this.javaMailSender = javaMailSender;
+        this.almacenArchivos = almacenArchivos;
+        this.adjuntosPropiedades = adjuntosPropiedades;
+        this.remitente = remitente;
+    }
+
+    @Override
+    public void enviar(Mensaje mensaje, List<Adjunto> adjuntos) {
+        List<AdjuntoListo> anexos = seleccionarAdjuntos(adjuntos);
+        String destinatario = mensaje.getPqrs().getCliente().getCorreo();
+
+        MimeMessage mime = javaMailSender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(mime, !anexos.isEmpty(), "UTF-8");
+            helper.setFrom(remitente);
+            helper.setTo(destinatario);
+            helper.setSubject(mensaje.getAsunto());
+            helper.setText(mensaje.getCuerpo());
+            for (AdjuntoListo anexo : anexos) {
+                helper.addAttachment(anexo.nombreArchivo(),
+                        new ByteArrayResource(anexo.contenido()), anexo.tipoMime());
+            }
+        } catch (MessagingException e) {
+            throw new IllegalStateException("No se pudo preparar el correo de respuesta de la PQRS "
+                    + mensaje.getPqrs().getId() + " por SMTP de Gmail", e);
+        }
+
+        javaMailSender.send(mime);
+        LOG.info("[GMAIL] Mensaje '{}' enviado a la persona cliente de la PQRS {} con {} adjunto(s) anexado(s)",
+                mensaje.getAsunto(), mensaje.getPqrs().getId(), anexos.size());
+    }
+
+    /**
+     * Deja solo los adjuntos JPG, PNG o PDF cuyo contenido, sumado, no supere el máximo del canal.
+     * Los de tipo no permitido o que harían exceder el límite se ignoran y se registran con su motivo.
+     */
+    private List<AdjuntoListo> seleccionarAdjuntos(List<Adjunto> adjuntos) {
+        long maximoBytes = adjuntosPropiedades.tamanoMaximoPara(Canal.GMAIL).toBytes();
+        List<AdjuntoListo> anexos = new ArrayList<>();
+        long acumulado = 0;
+        for (Adjunto adjunto : adjuntos) {
+            if (!esTipoPermitido(adjunto.getTipoMime())) {
+                LOG.warn("[GMAIL] Adjunto '{}' ignorado: tipo no permitido ({})",
+                        adjunto.getNombreArchivo(), adjunto.getTipoMime());
+                continue;
+            }
+            byte[] contenido = almacenArchivos.leer(adjunto.getRuta());
+            if (acumulado + contenido.length > maximoBytes) {
+                LOG.warn("[GMAIL] Adjunto '{}' ignorado: supera el tamaño máximo del canal ({} bytes)",
+                        adjunto.getNombreArchivo(), maximoBytes);
+                continue;
+            }
+            acumulado += contenido.length;
+            anexos.add(new AdjuntoListo(adjunto.getNombreArchivo(), adjunto.getTipoMime(), contenido));
+        }
+        return anexos;
+    }
+
+    private static boolean esTipoPermitido(String tipoMime) {
+        return Arrays.stream(TipoAdjunto.values())
+                .anyMatch(tipo -> tipo.getTipoMime().equals(tipoMime));
+    }
+
+    /** Adjunto ya leído y validado, listo para anexarse al correo. */
+    private record AdjuntoListo(String nombreArchivo, String tipoMime, byte[] contenido) {
+    }
+}
