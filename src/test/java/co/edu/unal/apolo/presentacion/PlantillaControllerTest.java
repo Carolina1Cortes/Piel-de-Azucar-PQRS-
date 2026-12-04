@@ -42,19 +42,20 @@ class PlantillaControllerTest {
 
     @Test
     void unaPlantillaValidaSeCreaYVuelveALaLista() throws Exception {
-        when(plantillaService.crear(any(), any(), any(), any(), any())).thenReturn(plantilla(1000L));
+        when(plantillaService.crear(any(), any(), any(), any(), any(), any())).thenReturn(plantilla(1000L));
 
         mockMvc.perform(post("/plantillas").with(csrf())
                         .param("nombre", "Envío demorado")
                         .param("categoria", "ENVIOS_ENTREGAS")
                         .param("tipoConsultaId", "7")
                         .param("asunto", "Sobre tu envío")
-                        .param("cuerpo", "Hola {nombre}"))
+                        .param("cuerpo", "Hola {nombre}")
+                        .param("palabrasClave", "pedido,estado"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/plantillas"))
                 .andExpect(flash().attributeExists("mensajeOk"));
 
-        verify(plantillaService).crear("Envío demorado", Categoria.ENVIOS_ENTREGAS, 7L, "Sobre tu envío", "Hola {nombre}");
+        verify(plantillaService).crear("Envío demorado", Categoria.ENVIOS_ENTREGAS, 7L, "Sobre tu envío", "Hola {nombre}", "pedido,estado");
     }
 
     @Test
@@ -66,12 +67,12 @@ class PlantillaControllerTest {
                 .andExpect(view().name("plantilla"))
                 .andExpect(model().attributeHasFieldErrors("formulario", "nombre", "categoria", "asunto"));
 
-        verify(plantillaService, never()).crear(any(), any(), any(), any(), any());
+        verify(plantillaService, never()).crear(any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void siElServicioRechazaLaPlantillaSeMuestraElErrorEnElFormulario() throws Exception {
-        when(plantillaService.crear(any(), any(), any(), any(), any())).thenThrow(new ReglaNegocioException("El cuerpo usa variables que no existen"));
+        when(plantillaService.crear(any(), any(), any(), any(), any(), any())).thenThrow(new ReglaNegocioException("El cuerpo usa variables que no existen"));
 
         mockMvc.perform(post("/plantillas").with(csrf())
                         .param("nombre", "Envío")

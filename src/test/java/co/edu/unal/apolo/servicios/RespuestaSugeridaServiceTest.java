@@ -17,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import co.edu.unal.apolo.dominio.Adjunto;
+import co.edu.unal.apolo.dominio.Categoria;
 import co.edu.unal.apolo.dominio.Cliente;
 import co.edu.unal.apolo.dominio.DireccionMensaje;
 import co.edu.unal.apolo.dominio.Mensaje;
@@ -242,6 +243,149 @@ class RespuestaSugeridaServiceTest {
                 .isInstanceOf(RecursoNoEncontradoException.class);
     }
 
+    // ---------- sugerirPlantillas (tres vías)
+
+    @Test
+    void sugiereEnTresViasConSuOrigenSinRepetirPlantillas() {
+        Pqrs pqrs = casoConTipo(11L, Categoria.REACCIONES, "Me salió enrojecimiento con el sérum");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        PlantillaRespuesta porTipo = plantilla(1L, true, "Por tipo");
+        PlantillaRespuesta porCategoria = plantilla(2L, true, "Por categoria");
+        PlantillaRespuesta porClaves = plantillaConClaves(3L, true, "enrojecimiento");
+        when(plantillaRepository.findByTipoConsultaId(11L)).thenReturn(List.of(porTipo));
+        when(plantillaRepository.findByCategoriaAndActivaTrue(Categoria.REACCIONES)).thenReturn(List.of(porCategoria));
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(porClaves));
+        when(adjuntoRepository.findByPlantillaId(1L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(2L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(3L)).thenReturn(List.of());
+
+        List<RespuestaSugeridaService.SugerenciaPlantilla> sugerencias = servicio.sugerirPlantillas(5L);
+
+        assertThat(sugerencias).extracting(s -> s.sugerida().plantillaId()).containsExactly(1L, 2L, 3L);
+        assertThat(sugerencias).extracting(RespuestaSugeridaService.SugerenciaPlantilla::origen)
+                .containsExactly("Por tipo", "Por categoría", "Por palabras clave");
+    }
+
+    @Test
+    void unaPlantillaDeVariasViasApareceUnaSolaVezEnLaPrimera() {
+        Pqrs pqrs = casoConTipo(11L, Categoria.REACCIONES, "Tengo enrojecimiento con el producto");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        // La misma plantilla 1 es del tipo exacto, de la categoría y coincide por palabras clave.
+        PlantillaRespuesta comun = plantillaConClaves(1L, true, "enrojecimiento");
+        when(plantillaRepository.findByTipoConsultaId(11L)).thenReturn(List.of(comun));
+        when(plantillaRepository.findByCategoriaAndActivaTrue(Categoria.REACCIONES)).thenReturn(List.of(comun));
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(comun));
+        when(adjuntoRepository.findByPlantillaId(1L)).thenReturn(List.of());
+
+        List<RespuestaSugeridaService.SugerenciaPlantilla> sugerencias = servicio.sugerirPlantillas(5L);
+
+        assertThat(sugerencias).hasSize(1);
+        assertThat(sugerencias.get(0).sugerida().plantillaId()).isEqualTo(1L);
+        assertThat(sugerencias.get(0).origen()).isEqualTo("Por tipo");
+    }
+
+    @Test
+    void sugerirPlantillasIgnoraLasInactivasEnTodasLasVias() {
+        Pqrs pqrs = casoConTipo(11L, Categoria.REACCIONES, "enrojecimiento y cambio");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        when(plantillaRepository.findByTipoConsultaId(11L)).thenReturn(List.of(plantilla(1L, false, "Inactiva tipo")));
+        when(plantillaRepository.findByCategoriaAndActivaTrue(Categoria.REACCIONES)).thenReturn(List.of());
+        // findByActivaTrue solo trae activas; la inactiva por palabras clave no aparece aquí.
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of());
+
+        assertThat(servicio.sugerirPlantillas(5L)).isEmpty();
+    }
+
+    @Test
+    void laViaPorCategoriaRespetaElTopeDeCinco() {
+        Pqrs pqrs = casoConTipo(11L, Categoria.REACCIONES, "Consulta general");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        when(plantillaRepository.findByTipoConsultaId(11L)).thenReturn(List.of());
+        when(plantillaRepository.findByCategoriaAndActivaTrue(Categoria.REACCIONES)).thenReturn(List.of(
+                plantilla(6L, true, "Seis"), plantilla(5L, true, "Cinco"), plantilla(4L, true, "Cuatro"),
+                plantilla(3L, true, "Tres"), plantilla(2L, true, "Dos"), plantilla(1L, true, "Uno")));
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of());
+        for (long id = 1; id <= 5; id++) {
+            when(adjuntoRepository.findByPlantillaId(id)).thenReturn(List.of());
+        }
+
+        List<RespuestaSugeridaService.SugerenciaPlantilla> sugerencias = servicio.sugerirPlantillas(5L);
+
+        assertThat(sugerencias).hasSize(5);
+        assertThat(sugerencias).extracting(s -> s.sugerida().plantillaId()).containsExactly(1L, 2L, 3L, 4L, 5L);
+        assertThat(sugerencias).extracting(RespuestaSugeridaService.SugerenciaPlantilla::origen)
+                .containsOnly("Por categoría");
+    }
+
+    @Test
+    void laViaPorTipoYCategoriaVanOrdenadasPorIdAscendente() {
+        Pqrs pqrs = casoConTipo(11L, Categoria.REACCIONES, "Consulta");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        when(plantillaRepository.findByTipoConsultaId(11L))
+                .thenReturn(List.of(plantilla(9L, true, "Nueve"), plantilla(4L, true, "Cuatro")));
+        when(plantillaRepository.findByCategoriaAndActivaTrue(Categoria.REACCIONES))
+                .thenReturn(List.of(plantilla(8L, true, "Ocho"), plantilla(6L, true, "Seis")));
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(9L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(4L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(8L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(6L)).thenReturn(List.of());
+
+        assertThat(servicio.sugerirPlantillas(5L)).extracting(s -> s.sugerida().plantillaId())
+                .containsExactly(4L, 9L, 6L, 8L);
+    }
+
+    @Test
+    void laViaPorPalabrasClaveVaPorCoincidenciasDescLuegoIdYExcluyeLasYaListadas() {
+        Pqrs pqrs = casoConTipo(11L, Categoria.REACCIONES, "enrojecimiento ardor alergia");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        PlantillaRespuesta delTipo = plantillaConClaves(1L, true, "enrojecimiento");
+        when(plantillaRepository.findByTipoConsultaId(11L)).thenReturn(List.of(delTipo));
+        when(plantillaRepository.findByCategoriaAndActivaTrue(Categoria.REACCIONES)).thenReturn(List.of());
+        PlantillaRespuesta tres = plantillaConClaves(3L, true, "enrojecimiento, ardor, alergia");
+        PlantillaRespuesta dos = plantillaConClaves(2L, true, "ardor");
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(delTipo, tres, dos));
+        when(adjuntoRepository.findByPlantillaId(1L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(3L)).thenReturn(List.of());
+        when(adjuntoRepository.findByPlantillaId(2L)).thenReturn(List.of());
+
+        List<RespuestaSugeridaService.SugerenciaPlantilla> sugerencias = servicio.sugerirPlantillas(5L);
+
+        // 1 entra por tipo; por palabras clave quedan 3 (3 coincidencias) antes de 2 (1 coincidencia).
+        assertThat(sugerencias).extracting(s -> s.sugerida().plantillaId()).containsExactly(1L, 3L, 2L);
+        assertThat(sugerencias).extracting(RespuestaSugeridaService.SugerenciaPlantilla::origen)
+                .containsExactly("Por tipo", "Por palabras clave", "Por palabras clave");
+    }
+
+    @Test
+    void sinCategoriaEnElTipoSeOmiteLaViaPorCategoria() {
+        Pqrs pqrs = casoConTipo(11L, null, "enrojecimiento");
+        when(pqrsRepository.findByIdConDetalle(5L)).thenReturn(Optional.of(pqrs));
+        when(mensajeRepository.findByPqrsIdOrderByFechaAsc(5L)).thenReturn(List.of());
+        when(plantillaRepository.findByTipoConsultaId(11L)).thenReturn(List.of());
+        when(plantillaRepository.findByActivaTrue()).thenReturn(List.of(plantillaConClaves(3L, true, "enrojecimiento")));
+        when(adjuntoRepository.findByPlantillaId(3L)).thenReturn(List.of());
+
+        List<RespuestaSugeridaService.SugerenciaPlantilla> sugerencias = servicio.sugerirPlantillas(5L);
+
+        assertThat(sugerencias).extracting(s -> s.sugerida().plantillaId()).containsExactly(3L);
+        assertThat(sugerencias.get(0).origen()).isEqualTo("Por palabras clave");
+    }
+
+    @Test
+    void sugerirPlantillasFallaSiElCasoNoExiste() {
+        when(pqrsRepository.findByIdConDetalle(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.sugerirPlantillas(99L))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
     // ---------- archivosDePlantilla
 
     @Test
@@ -314,6 +458,20 @@ class RespuestaSugeridaServiceTest {
         pqrs.setId(id);
         pqrs.setAsunto(asunto);
         pqrs.setCliente(cliente);
+        return pqrs;
+    }
+
+    private static Pqrs casoConTipo(Long tipoId, Categoria categoria, String asunto) {
+        TipoConsulta tipo = new TipoConsulta();
+        tipo.setId(tipoId);
+        tipo.setCategoria(categoria);
+        Cliente cliente = new Cliente();
+        cliente.setNombre("Daniela");
+        Pqrs pqrs = new Pqrs();
+        pqrs.setId(5L);
+        pqrs.setAsunto(asunto);
+        pqrs.setCliente(cliente);
+        pqrs.setTipoConsulta(tipo);
         return pqrs;
     }
 

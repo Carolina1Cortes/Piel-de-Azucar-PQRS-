@@ -27,6 +27,7 @@ import co.edu.unal.apolo.servicios.PqrsService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 import co.edu.unal.apolo.servicios.RespuestaSugerida;
 import co.edu.unal.apolo.servicios.RespuestaSugeridaService;
+import co.edu.unal.apolo.servicios.RespuestaSugeridaService.SugerenciaPlantilla;
 
 /** Pantalla de un caso: ver la conversación, tomar el caso, completar el protocolo crítico, responder, resolver y agregar notas internas. Las reglas viven en PqrsService. */
 @Controller
@@ -66,7 +67,8 @@ public class CasoController {
      */
     private Optional<RespuestaSugerida> sugerenciaParaPrecargar(Long id, Long plantillaId) {
         if (plantillaId != null) {
-            return respuestaSugeridaService.sugerirPorPalabrasClave(id).stream()
+            return respuestaSugeridaService.sugerirPlantillas(id).stream()
+                    .map(SugerenciaPlantilla::sugerida)
                     .filter(sugerida -> plantillaId.equals(sugerida.plantillaId()))
                     .findFirst();
         }
@@ -194,7 +196,7 @@ public class CasoController {
         model.addAttribute("caso", pqrsService.detalle(id, principal.getName()));
         model.addAttribute("usuario", principal.getName());
         model.addAttribute("sugerida", respuestaSugeridaService.sugerir(id).orElse(null));
-        model.addAttribute("sugeridasPorPalabrasClave", respuestaSugeridaService.sugerirPorPalabrasClave(id));
+        model.addAttribute("sugerenciasPlantilla", respuestaSugeridaService.sugerirPlantillas(id));
         if (!model.containsAttribute("formulario")) {
             model.addAttribute("formulario", new RespuestaFormulario());
         }

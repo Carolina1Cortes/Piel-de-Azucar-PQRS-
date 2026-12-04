@@ -28,6 +28,10 @@ public class PlantillaFormulario {
     @Size(max = 4000, message = "El cuerpo no puede superar 4000 caracteres")
     private String cuerpo;
 
+    /** Opcional: palabras separadas por coma que ayudan a sugerir la plantilla por coincidencia de texto. */
+    @Size(max = 500, message = "Las palabras clave no pueden superar 500 caracteres")
+    private String palabrasClave;
+
     /** Formulario con los valores actuales de una plantilla, para editarla. */
     public static PlantillaFormulario desde(PlantillaRespuesta plantilla) {
         PlantillaFormulario formulario = new PlantillaFormulario();
@@ -38,6 +42,7 @@ public class PlantillaFormulario {
         }
         formulario.setAsunto(plantilla.getAsunto());
         formulario.setCuerpo(plantilla.getCuerpo());
+        formulario.setPalabrasClave(plantilla.getPalabrasClave());
         return formulario;
     }
 
@@ -79,5 +84,13 @@ public class PlantillaFormulario {
 
     public void setCuerpo(String cuerpo) {
         this.cuerpo = cuerpo;
+    }
+
+    public String getPalabrasClave() {
+        return palabrasClave;
+    }
+
+    public void setPalabrasClave(String palabrasClave) {
+        this.palabrasClave = palabrasClave;
     }
 }

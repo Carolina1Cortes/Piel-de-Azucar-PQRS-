@@ -94,14 +94,15 @@
         </span>
         <a class="boton secundario" th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarSugerida=true)}">Usar respuesta sugerida</a>
     </div>
-    <th:block th:if="${caso.puedeResponder() && !#lists.isEmpty(sugeridasPorPalabrasClave)}">
-        <p class="nota">Plantillas sugeridas por las palabras clave del correo:</p>
-        <div class="sugerencia" th:each="s : ${sugeridasPorPalabrasClave}">
+    <th:block th:if="${caso.puedeResponder() && !#lists.isEmpty(sugerenciasPlantilla)}">
+        <p class="nota">Plantillas sugeridas para este caso:</p>
+        <div class="sugerencia" th:each="sp : ${sugerenciasPlantilla}">
             <span>
-                <strong>Por palabras clave:</strong> <span th:text="${s.nombre()}">Reacción adversa</span>
+                <strong th:text="${sp.origen()} + ':'">Por palabras clave:</strong>
+                <span th:text="${sp.sugerida().nombre()}">Reacción adversa</span>
             </span>
             <a class="boton secundario"
-               th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarSugerida=true,plantillaId=${s.plantillaId()})}">Usar</a>
+               th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarSugerida=true,plantillaId=${sp.sugerida().plantillaId()})}">Usar</a>
         </div>
     </th:block>
     <form th:action="@{/pqrs/{id}/responder(id=${caso.pqrs().id})}" th:object="${formulario}" method="post"

@@ -56,6 +56,7 @@ import co.edu.unal.apolo.servicios.RecursoNoEncontradoException;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 import co.edu.unal.apolo.servicios.RespuestaSugerida;
 import co.edu.unal.apolo.servicios.RespuestaSugeridaService;
+import co.edu.unal.apolo.servicios.RespuestaSugeridaService.SugerenciaPlantilla;
 
 @WebMvcTest(CasoController.class)
 @WithMockUser(username = "operador1@pieldeazucar.co")
@@ -428,29 +429,38 @@ class CasoControllerTest {
     }
 
     @Test
-    void elCasoMuestraLasPlantillasSugeridasPorPalabrasClaveConSuEnlaceUsar() throws Exception {
+    void elCasoMuestraLasPlantillasSugeridasConSuOrigenYSuEnlaceUsar() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
-        when(respuestaSugeridaService.sugerirPorPalabrasClave(10L)).thenReturn(List.of(
-                new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción", "Hola, lamentamos lo ocurrido.",
-                        List.of()),
-                new RespuestaSugerida(3L, "Modo de uso", "Cómo usar tu producto", "Hola, esta es la guía.",
-                        List.of())));
+        when(respuestaSugeridaService.sugerirPlantillas(10L)).thenReturn(List.of(
+                new SugerenciaPlantilla(new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción",
+                        "Hola, lamentamos lo ocurrido.", List.of()), RespuestaSugeridaService.ORIGEN_TIPO),
+                new SugerenciaPlantilla(new RespuestaSugerida(3L, "Modo de uso", "Cómo usar tu producto",
+                        "Hola, esta es la guía.", List.of()), RespuestaSugeridaService.ORIGEN_CATEGORIA),
+                new SugerenciaPlantilla(new RespuestaSugerida(5L, "Cuidados posteriores", "Cuidados",
+                        "Hola, estos son los cuidados.", List.of()),
+                        RespuestaSugeridaService.ORIGEN_PALABRAS_CLAVE)));
 
         mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Plantillas sugeridas por las palabras clave")))
+                .andExpect(content().string(containsString("Plantillas sugeridas para este caso")))
                 .andExpect(content().string(containsString("Reacción adversa")))
                 .andExpect(content().string(containsString("Modo de uso")))
+                // th:text emite las tildes literales, no como entidades HTML.
+                .andExpect(content().string(containsString("Por tipo")))
+                .andExpect(content().string(containsString("Por categoría")))
+                .andExpect(content().string(containsString("Por palabras clave")))
                 .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=7")))
-                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=3")));
+                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=3")))
+                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=5")));
     }
 
     @Test
-    void usarUnaPlantillaSugeridaPorPalabrasClavePrecargaElFormulario() throws Exception {
+    void usarUnaPlantillaSugeridaDeCualquierViaPrecargaElFormulario() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
-        when(respuestaSugeridaService.sugerirPorPalabrasClave(10L)).thenReturn(List.of(
-                new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción",
-                        "Hola Valentina, lamentamos lo ocurrido.", List.of("guia_cuidados.pdf"))));
+        when(respuestaSugeridaService.sugerirPlantillas(10L)).thenReturn(List.of(
+                new SugerenciaPlantilla(new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción",
+                        "Hola Valentina, lamentamos lo ocurrido.", List.of("guia_cuidados.pdf")),
+                        RespuestaSugeridaService.ORIGEN_PALABRAS_CLAVE)));
 
         mockMvc.perform(get("/pqrs/10").param("usarSugerida", "true").param("plantillaId", "7"))
                 .andExpect(status().isOk())
