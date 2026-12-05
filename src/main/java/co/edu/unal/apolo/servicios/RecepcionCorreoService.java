@@ -3,6 +3,7 @@ package co.edu.unal.apolo.servicios;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import co.edu.unal.apolo.dominio.EstadoPqrs;
 import co.edu.unal.apolo.dominio.Mensaje;
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.TipoConsulta;
+import co.edu.unal.apolo.integracion.AdjuntoEntrante;
 import co.edu.unal.apolo.integracion.CanalMensajeria;
 import co.edu.unal.apolo.persistencia.ClienteRepository;
 import co.edu.unal.apolo.persistencia.MensajeRepository;
@@ -39,6 +41,7 @@ public class RecepcionCorreoService {
     private final MensajeRepository mensajeRepository;
     private final DiasHabilesService diasHabiles;
     private final ClasificacionService clasificacionService;
+    private final AdjuntoService adjuntoService;
     private final Clock reloj;
     private final CanalMensajeria canal;
 
@@ -48,6 +51,7 @@ public class RecepcionCorreoService {
                                   MensajeRepository mensajeRepository,
                                   DiasHabilesService diasHabiles,
                                   ClasificacionService clasificacionService,
+                                  AdjuntoService adjuntoService,
                                   Clock reloj,
                                   CanalMensajeria canal) {
         this.clienteRepository = clienteRepository;
@@ -56,6 +60,7 @@ public class RecepcionCorreoService {
         this.mensajeRepository = mensajeRepository;
         this.diasHabiles = diasHabiles;
         this.clasificacionService = clasificacionService;
+        this.adjuntoService = adjuntoService;
         this.reloj = reloj;
         this.canal = canal;
     }
@@ -71,6 +76,19 @@ public class RecepcionCorreoService {
     @Transactional
     public Pqrs recibir(String nombreCliente, String correoCliente, String asunto, String cuerpo,
                         Long tipoConsultaId, String idExterno) {
+        return recibir(nombreCliente, correoCliente, asunto, cuerpo, tipoConsultaId, idExterno, List.of());
+    }
+
+    /**
+     * Igual que {@link #recibir(String, String, String, String, Long, String)} pero además guarda los adjuntos
+     * del correo (CU-01-HU-05) ligados al mensaje entrante. Los {@code adjuntos} llegan ya filtrados por el lector
+     * a JPG, PNG y PDF dentro del máximo del canal; aquí se revalidan con {@link AdjuntoService#validar} (misma
+     * regla de tipo y tamaño que las respuestas) y se guardan con {@link AdjuntoService#guardar}. Todo ocurre en la
+     * misma transacción: si guardar un adjunto falla, no queda ni la PQRS ni el acuse y el correo se reintenta.
+     */
+    @Transactional
+    public Pqrs recibir(String nombreCliente, String correoCliente, String asunto, String cuerpo,
+                        Long tipoConsultaId, String idExterno, List<AdjuntoEntrante> adjuntos) {
         exigirTexto(nombreCliente, "El nombre de la persona cliente es obligatorio");
         exigirTexto(correoCliente, "El correo de la persona cliente es obligatorio");
         exigirTexto(asunto, "El asunto es obligatorio");
@@ -121,6 +139,8 @@ public class RecepcionCorreoService {
         entrante.setAutomatico(false);
         mensajeRepository.save(entrante);
 
+        guardarAdjuntos(entrante, adjuntos);
+
         // Acuse de recibo, no respuesta de contenido: se envía también en casos críticos y por clasificar.
         Mensaje confirmacion = new Mensaje();
         confirmacion.setPqrs(pqrs);
@@ -136,6 +156,23 @@ public class RecepcionCorreoService {
         canal.enviar(confirmacion);
 
         return pqrs;
+    }
+
+    /**
+     * Guarda los adjuntos del correo ligados al mensaje entrante, reutilizando la misma validación de tipo y
+     * tamaño que las respuestas ({@link AdjuntoService}). Los archivos llegan como {@link AdjuntoEntrante} crudos
+     * desde la capa de integración y se adaptan a {@link ArchivoAdjunto} para no mezclar los tipos del protocolo
+     * con los del servicio. Sin adjuntos no hace nada.
+     */
+    private void guardarAdjuntos(Mensaje entrante, List<AdjuntoEntrante> adjuntos) {
+        if (adjuntos == null || adjuntos.isEmpty()) {
+            return;
+        }
+        List<ArchivoAdjunto> archivos = adjuntos.stream()
+                .map(a -> new ArchivoAdjunto(a.nombre(), a.contenido()))
+                .toList();
+        adjuntoService.validar(archivos, Canal.GMAIL);
+        adjuntoService.guardar(entrante, archivos);
     }
 
     /** Radicado visible para la persona cliente: PQRS-AAAA-NNNNNN (año de llegada e id con ceros a la izquierda). */

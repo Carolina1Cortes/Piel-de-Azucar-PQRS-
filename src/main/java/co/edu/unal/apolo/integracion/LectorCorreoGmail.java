@@ -1,5 +1,6 @@
 package co.edu.unal.apolo.integracion;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
@@ -9,8 +10,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StreamUtils;
 import org.springframework.util.StringUtils;
 
+import co.edu.unal.apolo.configuracion.AdjuntosPropiedades;
+import co.edu.unal.apolo.dominio.Canal;
+import co.edu.unal.apolo.dominio.TipoAdjunto;
 import jakarta.mail.Address;
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
@@ -51,17 +56,20 @@ public class LectorCorreoGmail implements LectorCorreo {
     private final String host;
     private final int puerto;
     private final String carpeta;
+    private final AdjuntosPropiedades adjuntosPropiedades;
 
     public LectorCorreoGmail(@Value("${apolo.gmail.usuario:}") String usuario,
             @Value("${apolo.gmail.clave-aplicacion:}") String clave,
             @Value("${apolo.gmail.lector.host:imap.gmail.com}") String host,
             @Value("${apolo.gmail.lector.puerto:993}") int puerto,
-            @Value("${apolo.gmail.lector.carpeta:INBOX}") String carpeta) {
+            @Value("${apolo.gmail.lector.carpeta:INBOX}") String carpeta,
+            AdjuntosPropiedades adjuntosPropiedades) {
         this.usuario = usuario;
         this.clave = clave;
         this.host = host;
         this.puerto = puerto;
         this.carpeta = carpeta;
+        this.adjuntosPropiedades = adjuntosPropiedades;
     }
 
     @Override
@@ -173,8 +181,71 @@ public class LectorCorreoGmail implements LectorCorreo {
         String cuerpo = sanear(extraerCuerpo(mensaje), CUERPO_VACIO);
         String autoSubmitted = primerValor(mensaje.getHeader("Auto-Submitted"));
         String precedence = primerValor(mensaje.getHeader("Precedence"));
-        LOG.info("[IMAP] Correo {} de {} leido (asunto '{}')", messageId, correo, asunto);
-        return new CorreoEntrante(messageId, nombre, correo, asunto, cuerpo, autoSubmitted, precedence);
+        List<AdjuntoEntrante> adjuntos = new ArrayList<>();
+        recolectarAdjuntos(mensaje, adjuntos, messageId);
+        LOG.info("[IMAP] Correo {} de {} leido (asunto '{}', {} adjunto(s) valido(s))",
+                messageId, correo, asunto, adjuntos.size());
+        return new CorreoEntrante(messageId, nombre, correo, asunto, cuerpo, autoSubmitted, precedence, adjuntos);
+    }
+
+    /**
+     * Recorre recursivamente el arbol de partes del correo y recoge en {@code destino} los adjuntos validos
+     * (CU-01-HU-05): una parte se trata como adjunto si viene marcada como {@code ATTACHMENT} o trae nombre de
+     * archivo. De esas, solo se conservan las que son JPG, PNG o PDF (por nombre y firma) y cuyo tamano no supere
+     * el maximo del canal Gmail; las demas se ignoran y se registran en el log, sin tumbar la lectura del correo.
+     */
+    private void recolectarAdjuntos(Part parte, List<AdjuntoEntrante> destino, String messageId)
+            throws MessagingException {
+        try {
+            if (esAdjunto(parte)) {
+                agregarSiEsValido(parte, destino, messageId);
+                return;
+            }
+            Object contenido = parte.getContent();
+            if (contenido instanceof Multipart multipart) {
+                for (int i = 0; i < multipart.getCount(); i++) {
+                    recolectarAdjuntos(multipart.getBodyPart(i), destino, messageId);
+                }
+            }
+        } catch (java.io.IOException e) {
+            LOG.warn("[IMAP] No se pudieron leer los adjuntos del correo {}: {}", messageId, e.getMessage());
+        }
+    }
+
+    /** Una parte es un adjunto si su disposicion es ATTACHMENT o si trae un nombre de archivo. */
+    private static boolean esAdjunto(Part parte) throws MessagingException {
+        String disposicion = parte.getDisposition();
+        if (Part.ATTACHMENT.equalsIgnoreCase(disposicion)) {
+            return true;
+        }
+        return StringUtils.hasText(parte.getFileName());
+    }
+
+    /**
+     * Agrega el adjunto a {@code destino} solo si pasa el filtro de tipo (JPG, PNG o PDF por nombre y firma) y de
+     * tamano (no supera el maximo del canal Gmail). El resto se ignora y se registra en el log.
+     */
+    private void agregarSiEsValido(Part parte, List<AdjuntoEntrante> destino, String messageId)
+            throws MessagingException, java.io.IOException {
+        String nombre = parte.getFileName();
+        if (!StringUtils.hasText(nombre)) {
+            LOG.info("[IMAP] Correo {}: se ignora un adjunto sin nombre de archivo", messageId);
+            return;
+        }
+        byte[] contenido;
+        try (InputStream entrada = parte.getInputStream()) {
+            contenido = StreamUtils.copyToByteArray(entrada);
+        }
+        if (TipoAdjunto.detectar(nombre, contenido).isEmpty()) {
+            LOG.info("[IMAP] Correo {}: se ignora el adjunto {} porque no es JPG, PNG ni PDF", messageId, nombre);
+            return;
+        }
+        long maximo = adjuntosPropiedades.tamanoMaximoPara(Canal.GMAIL).toBytes();
+        if (contenido.length > maximo) {
+            LOG.info("[IMAP] Correo {}: se ignora el adjunto {} porque supera el maximo del canal", messageId, nombre);
+            return;
+        }
+        destino.add(new AdjuntoEntrante(nombre, contenido));
     }
 
     /**
