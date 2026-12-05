@@ -6,102 +6,40 @@
     <title>APOLO · Caso</title>
     <link rel="stylesheet" th:href="@{/css/apolo.css}">
 </head>
-<body>
+<body class="pagina-caso">
 <header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
-<main>
-    <p><a th:href="@{/}">← Volver a la bandeja</a></p>
-
+<main class="caso-main">
+    <!--/* Pantalla del caso de dos paneles (M21, CU-03-HU-09): conversación a la izquierda y panel de acciones a la derecha. Solo cambia la distribución: formularios, rutas y reglas son los mismos. */-->
     <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
     <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
 
-    <h2>Caso #<span th:text="${caso.pqrs().id}">1</span> · <span th:text="${caso.pqrs().asunto}">Asunto</span></h2>
+    <div class="caso-layout">
+        <!-- ===== Columna izquierda: cabecera, conversación y respuesta ===== -->
+        <section class="caso-centro">
+            <div class="caso-cabecera">
+                <span class="avatar-caso" aria-hidden="true"
+                      th:with="n=${#strings.trim(caso.pqrs().cliente.nombre)}, partes=${#strings.arraySplit(#strings.trim(caso.pqrs().cliente.nombre), ' ')}"
+                      th:text="${#strings.isEmpty(n) ? '?' : #strings.toUpperCase(#strings.substring(partes[0],0,1)) + (partes.length > 1 and !#strings.isEmpty(partes[1]) ? #strings.toUpperCase(#strings.substring(partes[1],0,1)) : '')}">CR</span>
+                <div class="caso-cabecera-texto">
+                    <p class="nota caso-volver"><a th:href="@{/}">← Volver a la bandeja</a></p>
+                    <h2>Caso #<span th:text="${caso.pqrs().id}">1</span> · <span th:text="${caso.pqrs().asunto}">Asunto</span></h2>
+                    <p class="nota caso-cliente"><span th:text="${caso.pqrs().cliente.nombre}">Cliente</span> · <span th:text="${caso.pqrs().canal.etiqueta}">Gmail</span> · <span th:text="${caso.pqrs().cliente.correo}">correo@ejemplo.com</span></p>
+                </div>
+                <div class="caso-etiquetas">
+                    <span class="etiqueta" th:classappend="'prio-' + ${caso.pqrs().prioridad.name().toLowerCase()}" th:text="${caso.pqrs().prioridad.etiqueta}">Media</span>
+                    <span class="etiqueta" th:classappend="'estado-' + ${caso.pqrs().estado.name().toLowerCase()}" th:text="${caso.pqrs().estado.etiqueta}">Pendiente</span>
+                </div>
+            </div>
 
-    <div class="banner-critico" th:if="${caso.criticoSinAsignar()}">
+            <div class="banner-critico caso-aviso" th:if="${caso.criticoSinAsignar()}">
         <strong>Automatización pausada.</strong>
         Este es un caso crítico y nadie lo ha tomado. No se enviará ninguna respuesta automática:
         toma el caso para poder responder a la persona cliente.
     </div>
 
-    <!--
-      Tarjeta de automatización pendiente (M22, CU-02-HU-04). Solo aparece cuando la propuesta sigue PENDIENTE
-      (automatizacionPropuesta != null). Muestra la respuesta propuesta con las variables ya reemplazadas y tres
-      acciones: confirmar y enviar, editar antes de enviar (carga el texto en el compositor) y descartar. Al
-      decidir, el servicio deja el caso sin propuesta pendiente, así que la tarjeta desaparece al recargar.
-      Solo marcado funcional con clases existentes; el diseño final de esta pantalla lo hace Claude en M21.
-    -->
-    <section class="banner-critico" id="automatizacion-pendiente" th:if="${automatizacionPropuesta != null}">
-        <svg th:replace="~{fragmentos :: icono('escudo')}"></svg>
-        <strong>Automatización pendiente.</strong>
-        Hay una respuesta automática propuesta para este caso. Nada se envía solo: revísala y decide.
-        <dl class="datos">
-            <dt>Plantilla</dt>
-            <dd th:text="${automatizacionPropuesta.nombre()}">Plantilla</dd>
-            <dt>Asunto</dt>
-            <dd th:text="${automatizacionPropuesta.asunto()}">Asunto propuesto</dd>
-            <dt>Respuesta propuesta</dt>
-            <dd th:text="${automatizacionPropuesta.cuerpo()}">Cuerpo propuesto</dd>
-        </dl>
-        <div class="acciones">
-            <form th:action="@{/pqrs/{id}/automatizacion/confirmar(id=${caso.pqrs().id})}" method="post">
-                <button class="boton" type="submit">Confirmar y enviar</button>
-            </form>
-            <a class="boton secundario"
-               th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarPropuesta=true)}">Editar antes de enviar</a>
-            <form th:action="@{/pqrs/{id}/automatizacion/descartar(id=${caso.pqrs().id})}" method="post">
-                <button class="boton secundario" type="submit">Descartar</button>
-            </form>
-        </div>
-    </section>
-
-    <dl class="datos">
-        <dt>Radicado</dt>
-        <dd th:text="${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—'">—</dd>
-        <dt>Cliente</dt>
-        <dd th:text="${caso.pqrs().cliente.nombre} + ' · ' + ${caso.pqrs().cliente.correo}">Cliente</dd>
-        <dt>Categoría</dt>
-        <dd th:text="${caso.pqrs().tipoConsulta.categoria.etiqueta} + ' · ' + ${caso.pqrs().tipoConsulta.descripcion}">Categoría</dd>
-        <dt>Prioridad</dt>
-        <dd><span class="etiqueta" th:classappend="'prio-' + ${caso.pqrs().prioridad.name().toLowerCase()}" th:text="${caso.pqrs().prioridad.etiqueta}">Media</span></dd>
-        <dt>Estado</dt>
-        <dd><span class="etiqueta" th:classappend="'estado-' + ${caso.pqrs().estado.name().toLowerCase()}" th:text="${caso.pqrs().estado.etiqueta}">Pendiente</span></dd>
-        <dt>Responsable</dt>
-        <dd th:text="${caso.pqrs().responsable != null} ? ${caso.pqrs().responsable.nombre} : 'Sin asignar'">Sin asignar</dd>
-        <dt>Canal</dt>
-        <dd th:text="${caso.pqrs().canal.etiqueta}">Gmail</dd>
-        <dt>Fecha límite</dt>
-        <dd>
-            <span th:text="${#temporals.format(caso.pqrs().fechaLimite, 'dd/MM/yyyy')}">01/01/2026</span>
-            <small class="plazo" th:if="${caso.pqrs().estado.name() == 'RESUELTA'}">Resuelta</small>
-            <small class="plazo vencida" th:if="${caso.pqrs().estado.name() != 'RESUELTA' and caso.diasHabilesRestantes() lt 0}"
-                   th:text="'Vencida hace ' + ${-caso.diasHabilesRestantes()} + ' día(s) hábil(es)'">Vencida</small>
-            <small class="plazo" th:if="${caso.pqrs().estado.name() != 'RESUELTA' and caso.diasHabilesRestantes() ge 0}"
-                   th:text="${caso.diasHabilesRestantes()} + ' día(s) hábil(es)'">5 días</small>
-        </dd>
-    </dl>
-
-    <form th:if="${caso.puedeTomar()}" th:action="@{/pqrs/{id}/tomar(id=${caso.pqrs().id})}" method="post">
-        <button class="boton" type="submit">Tomar caso</button>
-    </form>
-
-    <th:block th:if="${!#lists.isEmpty(caso.protocolo())}">
-        <h3>Protocolo crítico</h3>
-        <ul class="protocolo">
-            <li th:each="p : ${caso.protocolo()}">
-                <span th:if="${p.completado()}"
-                      th:text="'✔ ' + ${p.paso().etiqueta} + ' · ' + ${p.usuario() != null ? p.usuario() : 'Sistema'} + ' · ' + ${#temporals.format(p.fecha(), 'dd/MM/yyyy HH:mm')}">✔ Paso</span>
-                <th:block th:unless="${p.completado()}">
-                    <span th:text="${p.paso().etiqueta}">Paso</span>
-                    <form th:action="@{/pqrs/{id}/protocolo/{paso}(id=${caso.pqrs().id},paso=${p.paso().name()})}" method="post">
-                        <button class="boton" type="submit" th:disabled="${!caso.puedeCompletarPasos()}">Marcar completado</button>
-                    </form>
-                </th:block>
-            </li>
-        </ul>
-        <p class="nota" th:if="${!caso.puedeCompletarPasos() and caso.pqrs().estado.name() != 'RESUELTA'}">Toma el caso para completar los pasos.</p>
-    </th:block>
-
-    <h3>Conversación</h3>
-    <div class="burbuja" th:each="m : ${caso.mensajes()}"
+            <div class="conversacion">
+                <div class="caso-chip"><span class="etiqueta chip-categoria" th:text="${caso.pqrs().tipoConsulta.categoria.etiqueta} + ' · ' + (${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—')">Pedidos · PQRS-2026-000001</span></div>
+                <div class="burbuja" th:each="m : ${caso.mensajes()}"
          th:classappend="${m.direccion().name() == 'ENTRANTE'} ? 'entrante' : 'saliente'">
         <div class="burbuja-cabecera">
             <strong th:text="${m.direccion().etiqueta}">Entrante</strong>
@@ -116,8 +54,10 @@
         </ul>
     </div>
     <p class="nota" th:if="${#lists.isEmpty(caso.mensajes())}">Todavía no hay mensajes.</p>
+            </div>
 
-    <h3>Responder a la persona cliente</h3>
+            <section class="tarjeta compositor">
+                <h3>Responder a la persona cliente</h3>
     <p class="nota" th:if="${!caso.puedeResponder()}" th:text="${caso.motivoRespuestaBloqueada()}">Motivo</p>
     <div class="sugerencia" th:if="${sugerida != null && caso.puedeResponder()}">
         <span>
@@ -160,8 +100,93 @@
 
         <button class="boton" type="submit" th:disabled="${!caso.puedeResponder()}">Enviar respuesta</button>
     </form>
+            </section>
+        </section>
 
-    <h3>Nota interna</h3>
+        <!-- ===== Columna derecha: panel de acciones ===== -->
+        <aside class="caso-panel">
+            <section class="tarjeta caso-card caso-activo">
+                <p class="titulo-tarjeta">Caso activo</p>
+                <p class="caso-radicado" th:text="${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—'">PQRS-2026-000001</p>
+                <form th:if="${caso.puedeTomar()}" th:action="@{/pqrs/{id}/tomar(id=${caso.pqrs().id})}" method="post">
+        <button class="boton" type="submit">Tomar caso</button>
+    </form>
+            </section>
+
+            <section class="banner-critico" id="automatizacion-pendiente" th:if="${automatizacionPropuesta != null}">
+        <svg th:replace="~{fragmentos :: icono('escudo')}"></svg>
+        <strong>Automatización pendiente.</strong>
+        Hay una respuesta automática propuesta para este caso. Nada se envía solo: revísala y decide.
+        <dl class="datos">
+            <dt>Plantilla</dt>
+            <dd th:text="${automatizacionPropuesta.nombre()}">Plantilla</dd>
+            <dt>Asunto</dt>
+            <dd th:text="${automatizacionPropuesta.asunto()}">Asunto propuesto</dd>
+            <dt>Respuesta propuesta</dt>
+            <dd th:text="${automatizacionPropuesta.cuerpo()}">Cuerpo propuesto</dd>
+        </dl>
+        <div class="acciones">
+            <form th:action="@{/pqrs/{id}/automatizacion/confirmar(id=${caso.pqrs().id})}" method="post">
+                <button class="boton" type="submit">Confirmar y enviar</button>
+            </form>
+            <a class="boton secundario"
+               th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarPropuesta=true)}">Editar antes de enviar</a>
+            <form th:action="@{/pqrs/{id}/automatizacion/descartar(id=${caso.pqrs().id})}" method="post">
+                <button class="boton secundario" type="submit">Descartar</button>
+            </form>
+        </div>
+    </section>
+
+            <section class="tarjeta caso-card" th:if="${!#lists.isEmpty(caso.protocolo())}">
+                <th:block th:if="${!#lists.isEmpty(caso.protocolo())}">
+        <p class="titulo-tarjeta">Protocolo crítico</p>
+        <ul class="protocolo">
+            <li th:each="p : ${caso.protocolo()}">
+                <span th:if="${p.completado()}"
+                      th:text="'✔ ' + ${p.paso().etiqueta} + ' · ' + ${p.usuario() != null ? p.usuario() : 'Sistema'} + ' · ' + ${#temporals.format(p.fecha(), 'dd/MM/yyyy HH:mm')}">✔ Paso</span>
+                <th:block th:unless="${p.completado()}">
+                    <span th:text="${p.paso().etiqueta}">Paso</span>
+                    <form th:action="@{/pqrs/{id}/protocolo/{paso}(id=${caso.pqrs().id},paso=${p.paso().name()})}" method="post">
+                        <button class="boton" type="submit" th:disabled="${!caso.puedeCompletarPasos()}">Marcar completado</button>
+                    </form>
+                </th:block>
+            </li>
+        </ul>
+        <p class="nota" th:if="${!caso.puedeCompletarPasos() and caso.pqrs().estado.name() != 'RESUELTA'}">Toma el caso para completar los pasos.</p>
+    </th:block>
+            </section>
+
+            <section class="tarjeta caso-card">
+                <p class="titulo-tarjeta">Datos del caso</p>
+                <dl class="datos datos-panel">
+        <dt>Radicado</dt>
+        <dd th:text="${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—'">—</dd>
+        <dt>Cliente</dt>
+        <dd th:text="${caso.pqrs().cliente.nombre} + ' · ' + ${caso.pqrs().cliente.correo}">Cliente</dd>
+        <dt>Categoría</dt>
+        <dd th:text="${caso.pqrs().tipoConsulta.categoria.etiqueta} + ' · ' + ${caso.pqrs().tipoConsulta.descripcion}">Categoría</dd>
+        <dt>Prioridad</dt>
+        <dd><span class="etiqueta" th:classappend="'prio-' + ${caso.pqrs().prioridad.name().toLowerCase()}" th:text="${caso.pqrs().prioridad.etiqueta}">Media</span></dd>
+        <dt>Estado</dt>
+        <dd><span class="etiqueta" th:classappend="'estado-' + ${caso.pqrs().estado.name().toLowerCase()}" th:text="${caso.pqrs().estado.etiqueta}">Pendiente</span></dd>
+        <dt>Responsable</dt>
+        <dd th:text="${caso.pqrs().responsable != null} ? ${caso.pqrs().responsable.nombre} : 'Sin asignar'">Sin asignar</dd>
+        <dt>Canal</dt>
+        <dd th:text="${caso.pqrs().canal.etiqueta}">Gmail</dd>
+        <dt>Fecha límite</dt>
+        <dd>
+            <span th:text="${#temporals.format(caso.pqrs().fechaLimite, 'dd/MM/yyyy')}">01/01/2026</span>
+            <small class="plazo" th:if="${caso.pqrs().estado.name() == 'RESUELTA'}">Resuelta</small>
+            <small class="plazo vencida" th:if="${caso.pqrs().estado.name() != 'RESUELTA' and caso.diasHabilesRestantes() lt 0}"
+                   th:text="'Vencida hace ' + ${-caso.diasHabilesRestantes()} + ' día(s) hábil(es)'">Vencida</small>
+            <small class="plazo" th:if="${caso.pqrs().estado.name() != 'RESUELTA' and caso.diasHabilesRestantes() ge 0}"
+                   th:text="${caso.diasHabilesRestantes()} + ' día(s) hábil(es)'">5 días</small>
+        </dd>
+    </dl>
+            </section>
+
+            <section class="tarjeta caso-card">
+                <h3>Nota interna</h3>
     <p class="nota">Solo la ve el equipo: no se envía a la persona cliente ni aparece en la conversación.</p>
     <p class="nota" th:if="${!caso.puedeAgregarNota()}" th:text="${caso.motivoNotaBloqueada()}">Motivo</p>
     <form th:action="@{/pqrs/{id}/notas(id=${caso.pqrs().id})}" th:object="${notaFormulario}" method="post" class="formulario">
@@ -171,15 +196,12 @@
 
         <button class="boton" type="submit" th:disabled="${!caso.puedeAgregarNota()}">Guardar nota</button>
     </form>
+            </section>
 
-    <!--
-      Escalar y delegar (M19b/M22b, CU-04-HU-03 y HU-04). Reglas 7 y 8: solo el Admin escala/delega directo;
-      el Operador SOLICITA y un Admin decide. El marcado se ramifica por rol (esAdmin, de ContextoBarraSuperior).
-      Solo lo funcional con clases existentes; el diseño final de esta pantalla lo hace Claude en M21.
-    -->
-
-    <!-- ===== Escalar ===== -->
-    <h3>Escalar caso</h3>
+            <details class="tarjeta caso-card plegable" th:open="${solicitudEscalarPendiente != null}">
+                <summary>Escalar caso</summary>
+                <!-- ===== Escalar ===== -->
+    
     <!-- Aviso de la solicitud de escalamiento pendiente (lo ven Operador y Admin). -->
     <div class="sugerencia" th:if="${solicitudEscalarPendiente != null}">
         <span>
@@ -223,8 +245,13 @@
         </div>
     </th:block>
 
-    <!-- ===== Delegar ===== -->
-    <h3>Delegar caso</h3>
+    
+            </details>
+
+            <details class="tarjeta caso-card plegable" th:open="${solicitudDelegarPendiente != null}">
+                <summary>Delegar caso</summary>
+                <!-- ===== Delegar ===== -->
+    
     <div class="sugerencia" th:if="${solicitudDelegarPendiente != null}">
         <span>
             <strong>Solicitud de delegación pendiente.</strong>
@@ -279,7 +306,11 @@
         </div>
     </th:block>
 
-    <th:block th:if="${caso.resolucion() != null}">
+    
+            </details>
+
+            <section class="tarjeta caso-card">
+                <th:block th:if="${caso.resolucion() != null}">
         <h3>Resolución</h3>
         <dl class="datos">
             <dt>Categoría</dt>
@@ -310,6 +341,12 @@
         </form>
     </th:block>
 
+    
+            </section>
+        </aside>
+    </div>
+
+    <section class="caso-bitacora">
     <h3>Bitácora</h3>
     <div class="tabla-scroll">
         <table>
@@ -333,6 +370,7 @@
             </tbody>
         </table>
     </div>
+</section>
 </main>
 </body>
 </html>
