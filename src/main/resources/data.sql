@@ -94,7 +94,33 @@ MERGE INTO pqrs (id, id_externo, radicado, canal, fecha_llegada, asunto, estado,
     (5, 'gmail-msg-005', 'PQRS-2026-000005', 'GMAIL', '2026-10-09 11:00:00', 'Me cobraron dos veces mi pedido', 'ESCALADA', 'ALTA', '2026-11-03', NULL, NULL, 5, 28, 2, NULL),
     (6, 'gmail-msg-006', 'PQRS-2026-000006', 'GMAIL', '2026-10-08 16:00:00', 'Felicitaciones por su atención', 'RESUELTA', 'BAJA', '2026-10-30', 'Se agradeció la felicitación y se compartió con el equipo.', '2026-10-08 16:20:00', 6, 35, NULL, 2),
     (7, 'gmail-msg-007', 'PQRS-2026-000007', 'GMAIL', '2026-09-28 14:30:00', 'Mi pedido llegó incompleto', 'EN_ATENCION', 'ALTA', '2026-10-20', NULL, NULL, 1, 4, 2, NULL),
-    (8, 'gmail-msg-008', 'PQRS-2026-000008', 'GMAIL', '2026-10-20 12:10:00', 'Queja por mal trato en la línea de atención', 'DELEGADA', 'ALTA', '2026-11-11', NULL, NULL, 2, 31, 2, NULL);
+    (8, 'gmail-msg-008', 'PQRS-2026-000008', 'GMAIL', '2026-10-20 12:10:00', 'Queja por mal trato en la línea de atención', 'DELEGADA', 'ALTA', '2026-11-11', NULL, NULL, 2, 31, 2, NULL),
+    -- M16 (CU-01-HU-03): casos de prueba para la búsqueda, los filtros y el histórico. Cubren las 8 categorías,
+    -- las 4 prioridades, los 6 estados, los 4 tipos de automatización, responsables distintos (2 y 3), casos sin
+    -- responsable y casos resueltos de semanas anteriores. Clientes 1..6 y tipos de consulta 1..37 ya existen.
+    (9, 'gmail-msg-009', 'PQRS-2026-000009', 'GMAIL', '2026-10-21 08:30:00', '¿Cómo consulto el estado de mi pedido?', 'PENDIENTE', 'MEDIA', '2026-11-12', NULL, NULL, 1, 1, NULL, NULL),
+    (10, 'gmail-msg-010', 'PQRS-2026-000010', 'GMAIL', '2026-10-21 09:00:00', '¿Cuánto cuesta el envío a Medellín?', 'PENDIENTE', 'BAJA', '2026-11-12', NULL, NULL, 2, 6, NULL, NULL),
+    (11, 'gmail-msg-011', 'PQRS-2026-000011', 'GMAIL', '2026-10-21 10:15:00', 'El número de guía no funciona', 'EN_ATENCION', 'MEDIA', '2026-11-12', NULL, NULL, 3, 8, 2, NULL),
+    (12, 'gmail-msg-012', 'PQRS-2026-000012', 'GMAIL', '2026-10-22 11:20:00', '¿Cómo uso el tónico Rice Glow?', 'PENDIENTE', 'BAJA', '2026-11-13', NULL, NULL, 4, 11, NULL, NULL),
+    (13, 'gmail-msg-013', 'PQRS-2026-000013', 'GMAIL', '2026-10-22 14:40:00', '¿Qué producto me recomiendan para piel mixta?', 'EN_ATENCION', 'MEDIA', '2026-11-13', NULL, NULL, 5, 14, 3, NULL),
+    (14, 'gmail-msg-014', 'PQRS-2026-000014', 'GMAIL', '2026-10-23 07:50:00', 'Siento ardor después de aplicar el sérum', 'ATENCION_INMEDIATA', 'CRITICA', '2026-11-16', NULL, NULL, 6, 17, 2, NULL),
+    (15, 'gmail-msg-015', 'PQRS-2026-000015', 'GMAIL', '2026-10-23 16:10:00', 'Me apareció una irritación en la cara', 'PENDIENTE', 'CRITICA', '2026-11-16', NULL, NULL, 1, 18, NULL, NULL),
+    (16, 'gmail-msg-016', 'PQRS-2026-000016', 'GMAIL', '2026-10-24 09:25:00', 'El envase llegó dañado', 'EN_ATENCION', 'ALTA', '2026-11-17', NULL, NULL, 2, 21, 3, NULL),
+    (17, 'gmail-msg-017', 'PQRS-2026-000017', 'GMAIL', '2026-10-24 12:00:00', '¿Cómo solicito una devolución?', 'PENDIENTE', 'MEDIA', '2026-11-17', NULL, NULL, 3, 23, NULL, NULL),
+    (18, 'gmail-msg-018', 'PQRS-2026-000018', 'GMAIL', '2026-10-26 08:05:00', '¿Qué medios de pago aceptan?', 'PENDIENTE', 'BAJA', '2026-11-18', NULL, NULL, 4, 26, NULL, NULL),
+    (19, 'gmail-msg-019', 'PQRS-2026-000019', 'GMAIL', '2026-10-26 15:30:00', 'Quiero la factura de mi compra', 'EN_ATENCION', 'MEDIA', '2026-11-18', NULL, NULL, 5, 27, 2, NULL),
+    (20, 'gmail-msg-020', 'PQRS-2026-000020', 'GMAIL', '2026-10-27 10:45:00', 'Llevo varios días esperando respuesta', 'ESCALADA', 'ALTA', '2026-11-19', NULL, NULL, 6, 29, 2, NULL),
+    (21, 'gmail-msg-021', 'PQRS-2026-000021', 'GMAIL', '2026-10-27 17:20:00', 'No estoy satisfecha con la atención', 'DELEGADA', 'ALTA', '2026-11-19', NULL, NULL, 1, 31, 3, NULL),
+    (22, 'gmail-msg-022', 'PQRS-2026-000022', 'GMAIL', '2026-10-28 09:10:00', 'Sugerencia de mejora en el empaque', 'PENDIENTE', 'BAJA', '2026-11-20', NULL, NULL, 2, 34, NULL, NULL),
+    (23, 'gmail-msg-023', 'PQRS-2026-000023', 'GMAIL', '2026-10-28 11:55:00', '¿Cómo envío un testimonio de mi experiencia?', 'PENDIENTE', 'BAJA', '2026-11-20', NULL, NULL, 3, 36, NULL, NULL),
+    (24, 'gmail-msg-024', 'PQRS-2026-000024', 'GMAIL', '2026-10-29 13:40:00', 'Mensaje sin clasificar', 'PENDIENTE', 'MEDIA', '2026-11-23', NULL, NULL, 4, 37, NULL, NULL),
+    -- Resueltos de semanas anteriores (histórico): se ven con el filtro estado = Resuelta.
+    (25, 'gmail-msg-025', 'PQRS-2026-000025', 'GMAIL', '2026-09-21 09:00:00', '¿Cuánto tarda en llegar mi pedido?', 'RESUELTA', 'BAJA', '2026-10-09', 'Se informó el tiempo estimado de entrega.', '2026-09-21 09:05:00', 5, 7, NULL, NULL),
+    (26, 'gmail-msg-026', 'PQRS-2026-000026', 'GMAIL', '2026-09-23 10:30:00', '¿En qué orden aplico mis productos?', 'RESUELTA', 'BAJA', '2026-10-13', 'Se compartió la rutina recomendada.', '2026-09-23 10:33:00', 6, 13, NULL, NULL),
+    (27, 'gmail-msg-027', 'PQRS-2026-000027', 'GMAIL', '2026-09-24 14:15:00', 'Quiero cambiar un producto', 'RESUELTA', 'MEDIA', '2026-10-14', 'Se gestionó el cambio del producto.', '2026-09-30 11:00:00', 1, 22, 2, 2),
+    (28, 'gmail-msg-028', 'PQRS-2026-000028', 'GMAIL', '2026-09-25 16:50:00', 'Realicé el pago pero no me confirmaron', 'RESUELTA', 'ALTA', '2026-10-15', 'Se confirmó el pago y la compra.', '2026-10-01 09:30:00', 2, 25, 3, 3),
+    (29, 'gmail-msg-029', 'PQRS-2026-000029', 'GMAIL', '2026-09-26 08:20:00', 'Me cobraron un valor diferente', 'RESUELTA', 'ALTA', '2026-10-16', 'Se corrigió el cobro y se devolvió la diferencia.', '2026-10-02 15:45:00', 3, 28, 2, 2),
+    (30, 'gmail-msg-030', 'PQRS-2026-000030', 'GMAIL', '2026-09-28 12:35:00', 'La transportadora dice que entregó pero no recibí', 'RESUELTA', 'ALTA', '2026-10-19', 'Se reenvió el pedido con la transportadora.', '2026-10-05 10:10:00', 4, 9, 2, 2);
 
 MERGE INTO mensaje (id, pqrs_id, fecha, asunto, cuerpo, direccion, automatico, autor_id) KEY (id) VALUES
     (1, 1, '2026-10-19 09:15:00', '¿Cuándo llega mi pedido #1042?', 'Hola, hice el pedido hace una semana y todavía no llega. ¿Me pueden decir en qué va?', 'ENTRANTE', FALSE, NULL),
@@ -169,3 +195,10 @@ MERGE INTO festivo (fecha, nombre) KEY (fecha) VALUES
 -- E5-13: categoría de los casos de prueba que ya vienen resueltos
 UPDATE pqrs SET categoria_resolucion = 'INFORMACION_BRINDADA' WHERE id = 3 AND categoria_resolucion IS NULL;
 UPDATE pqrs SET categoria_resolucion = 'SOLUCIONADO' WHERE id = 6 AND categoria_resolucion IS NULL;
+-- M16: categoría de los casos resueltos del histórico (ids 25 a 30).
+UPDATE pqrs SET categoria_resolucion = 'INFORMACION_BRINDADA' WHERE id = 25 AND categoria_resolucion IS NULL;
+UPDATE pqrs SET categoria_resolucion = 'INFORMACION_BRINDADA' WHERE id = 26 AND categoria_resolucion IS NULL;
+UPDATE pqrs SET categoria_resolucion = 'SOLUCIONADO' WHERE id = 27 AND categoria_resolucion IS NULL;
+UPDATE pqrs SET categoria_resolucion = 'SOLUCIONADO' WHERE id = 28 AND categoria_resolucion IS NULL;
+UPDATE pqrs SET categoria_resolucion = 'COMPENSACION_APLICADA' WHERE id = 29 AND categoria_resolucion IS NULL;
+UPDATE pqrs SET categoria_resolucion = 'SOLUCIONADO' WHERE id = 30 AND categoria_resolucion IS NULL;

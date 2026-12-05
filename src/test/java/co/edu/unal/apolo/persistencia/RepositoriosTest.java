@@ -120,9 +120,11 @@ class RepositoriosTest {
 
     @Test
     void filtraPorEstadoYPrioridad() {
-        assertThat(pqrsRepository.findByEstado(EstadoPqrs.RESUELTA)).hasSize(2);
+        // Resueltas: 3 y 6 (iniciales) más el histórico 25..30 que agregó M16.
+        assertThat(pqrsRepository.findByEstado(EstadoPqrs.RESUELTA)).hasSize(8);
         assertThat(pqrsRepository.findByPrioridad(Prioridad.CRITICA))
-                .extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002");
+                .extracting(Pqrs::getIdExterno)
+                .containsExactlyInAnyOrder("gmail-msg-002", "gmail-msg-014", "gmail-msg-015");
     }
 
     @Test
@@ -138,7 +140,8 @@ class RepositoriosTest {
         List<Pqrs> todas = pqrsRepository.findAllConDetalle();
 
         assertThat(todas).hasSizeGreaterThanOrEqualTo(8);
-        assertThat(todas.get(0).getIdExterno()).isEqualTo("gmail-msg-007");
+        // La fecha límite más temprana es la del histórico gmail-msg-025 (2026-10-09) que agregó M16.
+        assertThat(todas.get(0).getIdExterno()).isEqualTo("gmail-msg-025");
         assertThat(todas).extracting(Pqrs::getFechaLimite).isSorted();
         assertThat(todas.get(0).getCliente().getNombre()).isNotBlank();
     }
@@ -155,7 +158,9 @@ class RepositoriosTest {
     @Test
     void listaSoloLasCriticasConDetalle() {
         List<Pqrs> criticas = pqrsRepository.findByPrioridadConDetalle(Prioridad.CRITICA);
-        assertThat(criticas).extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002");
+        // Ordenadas por fecha límite: 002 (2026-11-09), luego 014 y 015 (ambas 2026-11-16, desempate por id).
+        assertThat(criticas).extracting(Pqrs::getIdExterno)
+                .containsExactly("gmail-msg-002", "gmail-msg-014", "gmail-msg-015");
         assertThat(criticas.get(0).getCliente().getNombre()).isNotBlank();
     }
 
@@ -163,7 +168,8 @@ class RepositoriosTest {
     void filtraPorResponsable() {
         Long operadorId = usuarioRepository.findByCorreo("operador1@pieldeazucar.co").orElseThrow().getId();
 
-        assertThat(pqrsRepository.findByResponsableId(operadorId)).hasSize(4);
+        // operador1 (id 2) atiende: 4,5,7,8 (iniciales) más 11,14,19,20,27,29,30 (M16) = 11.
+        assertThat(pqrsRepository.findByResponsableId(operadorId)).hasSize(11);
     }
 
     @Test
@@ -172,7 +178,8 @@ class RepositoriosTest {
 
         List<Pqrs> visibles = pqrsRepository.findVisiblesParaOperadorConDetalle(operador1);
 
-        assertThat(visibles).hasSize(8);
+        // 15 sin responsable + 11 de operador1 = 26 (ver reparto de responsables en data.sql tras M16).
+        assertThat(visibles).hasSize(26);
         assertThat(visibles).allMatch(p -> p.getResponsable() == null || p.getResponsable().getId().equals(operador1));
         assertThat(visibles).extracting(Pqrs::getFechaLimite).isSorted();
         assertThat(visibles.get(0).getCliente().getNombre()).isNotBlank();
@@ -180,13 +187,14 @@ class RepositoriosTest {
     }
 
     @Test
-    void unOperadorSinCasosSoloVeLosSinResponsable() {
+    void unSegundoOperadorVeLosSuyosMasLosSinResponsable() {
         Long operador2 = usuarioRepository.findByCorreo("operador2@pieldeazucar.co").orElseThrow().getId();
 
         List<Pqrs> visibles = pqrsRepository.findVisiblesParaOperadorConDetalle(operador2);
 
-        assertThat(visibles).hasSize(4);
-        assertThat(visibles).allMatch(p -> p.getResponsable() == null);
+        // operador2 (id 3) atiende 13,16,21,28 (M16) y ve además los 15 sin responsable = 19.
+        assertThat(visibles).hasSize(19);
+        assertThat(visibles).allMatch(p -> p.getResponsable() == null || p.getResponsable().getId().equals(operador2));
         assertThat(visibles).extracting(Pqrs::getFechaLimite).isSorted();
     }
 
@@ -195,10 +203,12 @@ class RepositoriosTest {
         Long operador1 = usuarioRepository.findByCorreo("operador1@pieldeazucar.co").orElseThrow().getId();
         Long operador2 = usuarioRepository.findByCorreo("operador2@pieldeazucar.co").orElseThrow().getId();
 
+        // Críticas: 002 (sin asignar), 014 (de operador1), 015 (sin asignar). Ordenadas por fecha límite.
         assertThat(pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(operador1, Prioridad.CRITICA))
-                .extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002");
+                .extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002", "gmail-msg-014", "gmail-msg-015");
+        // operador2 no atiende la 014, así que solo ve las dos críticas sin asignar.
         assertThat(pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(operador2, Prioridad.CRITICA))
-                .extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002");
+                .extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-002", "gmail-msg-015");
     }
 
     // ---------- mensajes, adjuntos, bitácora, festivos, plantillas

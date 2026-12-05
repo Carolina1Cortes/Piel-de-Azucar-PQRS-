@@ -47,10 +47,16 @@ class ClasificacionDatosSemillaTest {
             if (pqrs.getId() > 999) {
                 continue;
             }
-            Mensaje entrante = mensajeRepository.findAll().stream()
+            // Solo se validan los casos que traen una conversación. Los casos de prueba de filtros que agregó
+            // M16 no tienen mensaje entrante (no simulan un correo), así que no son un "correo" que clasificar.
+            var entranteOpt = mensajeRepository.findAll().stream()
                     .filter(m -> m.getPqrs().getId().equals(pqrs.getId()))
                     .filter(m -> m.getDireccion() == DireccionMensaje.ENTRANTE)
-                    .findFirst().orElseThrow();
+                    .findFirst();
+            if (entranteOpt.isEmpty()) {
+                continue;
+            }
+            Mensaje entrante = entranteOpt.get();
 
             TipoConsulta tipo = servicio.clasificar(entrante.getAsunto(), entrante.getCuerpo());
 

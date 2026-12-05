@@ -119,6 +119,27 @@ public class AdjuntoService {
                         Collectors.mapping(Adjunto::getNombreArchivo, Collectors.toList())));
     }
 
+    /**
+     * Contenido de un adjunto de un mensaje, con su nombre original y su tipo, para descargarlo (CU-01-HU-05).
+     * Solo sirve adjuntos ligados a un mensaje (los de una plantilla se descargan por otra ruta). Lanza
+     * {@link RecursoNoEncontradoException} si no existe o no es de un mensaje, y {@link ReglaNegocioException} si
+     * el archivo ya no está en disco.
+     */
+    @Transactional(readOnly = true)
+    public AdjuntoDescargable descargarDeMensaje(Long adjuntoId) {
+        Adjunto adjunto = adjuntoRepository.findById(adjuntoId)
+                .filter(a -> a.getMensaje() != null)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Adjunto de mensaje", adjuntoId));
+        byte[] contenido;
+        try {
+            contenido = almacen.leer(adjunto.getRuta());
+        } catch (UncheckedIOException e) {
+            throw new ReglaNegocioException("El archivo " + adjunto.getNombreArchivo() + " no está disponible.");
+        }
+        String tipoMime = adjunto.getTipoMime() == null ? "application/octet-stream" : adjunto.getTipoMime();
+        return new AdjuntoDescargable(adjunto.getNombreArchivo(), tipoMime, contenido);
+    }
+
     /** Tamaño máximo de los adjuntos del canal, listo para mostrar (por ejemplo, "10 MB"). */
     public String tamanoMaximoLegible(Canal canal) {
         return legible(propiedades.tamanoMaximoPara(canal).toBytes());
