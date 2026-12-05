@@ -33,10 +33,15 @@
         </div>
 
         <label for="rol">Rol</label>
-        <select id="rol" th:field="*{rol}">
-            <option value="">Elige un rol…</option>
-            <option th:each="r : ${roles}" th:value="${r}" th:text="${r.etiqueta}">Operador</option>
-        </select>
+        <div th:with="esYo=${operadorId != null and correo == usuario}">
+            <select id="rol" th:field="*{rol}" th:disabled="${esYo}">
+                <option value="">Elige un rol…</option>
+                <option th:each="r : ${roles}" th:value="${r}" th:text="${r.etiqueta}">Operador</option>
+            </select>
+            <!-- Un select deshabilitado no se envía; este campo oculto conserva el rol actual para que guardar el nombre no falle. -->
+            <input type="hidden" th:if="${esYo}" name="rol" th:value="*{rol}">
+            <p class="nota" th:if="${esYo}">No puedes cambiar tu propio rol.</p>
+        </div>
         <p class="error-campo" th:if="${#fields.hasErrors('rol')}" th:errors="*{rol}">Error</p>
 
         <div th:if="${operadorId == null}">

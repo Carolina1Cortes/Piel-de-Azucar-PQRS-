@@ -85,10 +85,12 @@ class OperadorServiceTest {
     @Test
     void actualizaSoloElNombreYElRol() {
         Usuario existente = usuario(5L, "Ana", "ana@pieldeazucar.co", Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, "Paula", "paula@pieldeazucar.co", Rol.ADMIN, false);
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(existente));
+        when(usuarioRepository.findByCorreo("paula@pieldeazucar.co")).thenReturn(Optional.of(admin));
         when(usuarioRepository.save(existente)).thenReturn(existente);
 
-        Usuario actualizado = servicio.actualizar(5L, "  Ana María  ", Rol.ADMIN);
+        Usuario actualizado = servicio.actualizar(5L, "  Ana María  ", Rol.ADMIN, "paula@pieldeazucar.co");
 
         assertThat(actualizado.getNombre()).isEqualTo("Ana María");
         assertThat(actualizado.getRol()).isEqualTo(Rol.ADMIN);
@@ -97,11 +99,64 @@ class OperadorServiceTest {
 
     @Test
     void rechazaActualizarConNombreVacioORolNulo() {
-        assertThatThrownBy(() -> servicio.actualizar(5L, " ", Rol.ADMIN))
+        assertThatThrownBy(() -> servicio.actualizar(5L, " ", Rol.ADMIN, "paula@pieldeazucar.co"))
                 .hasMessage("El nombre del usuario es obligatorio");
-        assertThatThrownBy(() -> servicio.actualizar(5L, "Ana", null))
+        assertThatThrownBy(() -> servicio.actualizar(5L, "Ana", null, "paula@pieldeazucar.co"))
                 .hasMessage("Debe elegir un rol para el usuario");
         verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void unAdminNoPuedeCambiarseSuPropioRol() {
+        Usuario yo = usuario(1L, "Paula", "paula@pieldeazucar.co", Rol.ADMIN, false);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(yo));
+        when(usuarioRepository.findByCorreo("paula@pieldeazucar.co")).thenReturn(Optional.of(yo));
+
+        assertThatThrownBy(() -> servicio.actualizar(1L, "Paula", Rol.OPERADOR, "paula@pieldeazucar.co"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("No puedes cambiar tu propio rol");
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void sePuedeEditarElPropioNombreSiElRolNoCambia() {
+        Usuario yo = usuario(1L, "Paula", "paula@pieldeazucar.co", Rol.ADMIN, false);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(yo));
+        when(usuarioRepository.findByCorreo("paula@pieldeazucar.co")).thenReturn(Optional.of(yo));
+        when(usuarioRepository.save(yo)).thenReturn(yo);
+
+        Usuario actualizado = servicio.actualizar(1L, "Paula Mesa", Rol.ADMIN, "paula@pieldeazucar.co");
+
+        assertThat(actualizado.getNombre()).isEqualTo("Paula Mesa");
+        assertThat(actualizado.getRol()).isEqualTo(Rol.ADMIN);
+    }
+
+    @Test
+    void noSePuedeBajarAOperadorAlUltimoAdminActivo() {
+        Usuario objetivo = usuario(3L, "Otro Admin", "admin2@pieldeazucar.co", Rol.ADMIN, false);
+        Usuario ejecutor = usuario(1L, "Paula", "paula@pieldeazucar.co", Rol.ADMIN, false);
+        when(usuarioRepository.findById(3L)).thenReturn(Optional.of(objetivo));
+        when(usuarioRepository.findByCorreo("paula@pieldeazucar.co")).thenReturn(Optional.of(ejecutor));
+        when(usuarioRepository.countByRolAndBloqueadoFalse(Rol.ADMIN)).thenReturn(1L);
+
+        assertThatThrownBy(() -> servicio.actualizar(3L, "Otro Admin", Rol.OPERADOR, "paula@pieldeazucar.co"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("No puedes dejar al sistema sin un Admin activo");
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void sePuedeBajarAOperadorUnAdminSiQuedanOtrosAdminsActivos() {
+        Usuario objetivo = usuario(3L, "Otro Admin", "admin2@pieldeazucar.co", Rol.ADMIN, false);
+        Usuario ejecutor = usuario(1L, "Paula", "paula@pieldeazucar.co", Rol.ADMIN, false);
+        when(usuarioRepository.findById(3L)).thenReturn(Optional.of(objetivo));
+        when(usuarioRepository.findByCorreo("paula@pieldeazucar.co")).thenReturn(Optional.of(ejecutor));
+        when(usuarioRepository.countByRolAndBloqueadoFalse(Rol.ADMIN)).thenReturn(2L);
+        when(usuarioRepository.save(objetivo)).thenReturn(objetivo);
+
+        Usuario actualizado = servicio.actualizar(3L, "Otro Admin", Rol.OPERADOR, "paula@pieldeazucar.co");
+
+        assertThat(actualizado.getRol()).isEqualTo(Rol.OPERADOR);
     }
 
     @Test

@@ -73,14 +73,27 @@ public class OperadorService {
         return usuarioRepository.save(usuario);
     }
 
-    /** Edita solo el nombre y el rol; el correo y la contraseña no se cambian desde aquí. */
+    /**
+     * Edita solo el nombre y el rol; el correo y la contraseña no se cambian desde aquí. Un Admin no puede
+     * cambiarse su propio rol (CU-06-HU-04) y ninguna vía puede dejar al sistema sin al menos un Admin activo:
+     * bajar a Operador al último Admin activo se rechaza.
+     */
     @Transactional
-    public Usuario actualizar(Long id, String nombre, Rol rol) {
+    public Usuario actualizar(Long id, String nombre, Rol rol, String correoEjecutor) {
         exigirTexto(nombre, "El nombre del usuario es obligatorio");
         if (rol == null) {
             throw new ReglaNegocioException("Debe elegir un rol para el usuario");
         }
         Usuario usuario = buscar(id);
+        Usuario ejecutor = buscarPorCorreo(correoEjecutor);
+        boolean esSiMismo = usuario.getId().equals(ejecutor.getId());
+        if (esSiMismo && usuario.getRol() != rol) {
+            throw new ReglaNegocioException("No puedes cambiar tu propio rol");
+        }
+        if (usuario.getRol() == Rol.ADMIN && rol != Rol.ADMIN && !usuario.isBloqueado()
+                && usuarioRepository.countByRolAndBloqueadoFalse(Rol.ADMIN) <= 1) {
+            throw new ReglaNegocioException("No puedes dejar al sistema sin un Admin activo");
+        }
         usuario.setNombre(nombre.strip());
         usuario.setRol(rol);
         return usuarioRepository.save(usuario);

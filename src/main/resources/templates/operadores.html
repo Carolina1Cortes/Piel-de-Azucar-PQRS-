@@ -39,14 +39,15 @@
                 <td th:text="${u.rol.etiqueta}">Admin</td>
                 <td th:text="${u.bloqueado} ? 'Bloqueado' : 'Activo'">Activo</td>
                 <td>
-                    <div class="acciones">
+                    <div class="acciones" th:with="esYo=${u.correo == usuario}">
                         <a class="boton secundario" th:href="@{/operadores/{id}(id=${u.id})}">Editar</a>
                         <form th:unless="${u.bloqueado}" th:action="@{/operadores/{id}/bloquear(id=${u.id})}" method="post">
-                            <button class="boton secundario" type="submit">Bloquear</button>
+                            <button class="boton secundario" type="submit" th:disabled="${esYo}">Bloquear</button>
                         </form>
                         <form th:if="${u.bloqueado}" th:action="@{/operadores/{id}/desbloquear(id=${u.id})}" method="post">
                             <button class="boton secundario" type="submit">Desbloquear</button>
                         </form>
+                        <span class="nota" th:if="${esYo}">Es tu propio usuario</span>
                     </div>
                 </td>
             </tr>
