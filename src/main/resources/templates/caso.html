@@ -22,6 +22,37 @@
         toma el caso para poder responder a la persona cliente.
     </div>
 
+    <!--
+      Tarjeta de automatización pendiente (M22, CU-02-HU-04). Solo aparece cuando la propuesta sigue PENDIENTE
+      (automatizacionPropuesta != null). Muestra la respuesta propuesta con las variables ya reemplazadas y tres
+      acciones: confirmar y enviar, editar antes de enviar (carga el texto en el compositor) y descartar. Al
+      decidir, el servicio deja el caso sin propuesta pendiente, así que la tarjeta desaparece al recargar.
+      Solo marcado funcional con clases existentes; el diseño final de esta pantalla lo hace Claude en M21.
+    -->
+    <section class="banner-critico" id="automatizacion-pendiente" th:if="${automatizacionPropuesta != null}">
+        <svg th:replace="~{fragmentos :: icono('escudo')}"></svg>
+        <strong>Automatización pendiente.</strong>
+        Hay una respuesta automática propuesta para este caso. Nada se envía solo: revísala y decide.
+        <dl class="datos">
+            <dt>Plantilla</dt>
+            <dd th:text="${automatizacionPropuesta.nombre()}">Plantilla</dd>
+            <dt>Asunto</dt>
+            <dd th:text="${automatizacionPropuesta.asunto()}">Asunto propuesto</dd>
+            <dt>Respuesta propuesta</dt>
+            <dd th:text="${automatizacionPropuesta.cuerpo()}">Cuerpo propuesto</dd>
+        </dl>
+        <div class="acciones">
+            <form th:action="@{/pqrs/{id}/automatizacion/confirmar(id=${caso.pqrs().id})}" method="post">
+                <button class="boton" type="submit">Confirmar y enviar</button>
+            </form>
+            <a class="boton secundario"
+               th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarPropuesta=true)}">Editar antes de enviar</a>
+            <form th:action="@{/pqrs/{id}/automatizacion/descartar(id=${caso.pqrs().id})}" method="post">
+                <button class="boton secundario" type="submit">Descartar</button>
+            </form>
+        </div>
+    </section>
+
     <dl class="datos">
         <dt>Radicado</dt>
         <dd th:text="${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—'">—</dd>

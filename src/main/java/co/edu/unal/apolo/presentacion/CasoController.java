@@ -45,6 +45,7 @@ public class CasoController {
     @GetMapping("/{id}")
     public String ver(@PathVariable Long id,
                       @RequestParam(name = "usarSugerida", defaultValue = "false") boolean usarSugerida,
+                      @RequestParam(name = "usarPropuesta", defaultValue = "false") boolean usarPropuesta,
                       @RequestParam(name = "plantillaId", required = false) Long plantillaId,
                       Principal principal, Model model) {
         if (usarSugerida) {
@@ -53,6 +54,16 @@ public class CasoController {
                 formulario.setAsunto(sugerida.asunto());
                 formulario.setCuerpo(sugerida.cuerpo());
                 formulario.setPlantillaId(sugerida.plantillaId());
+                formulario.setIncluirArchivosPlantilla(true);
+                model.addAttribute("formulario", formulario);
+            });
+        } else if (usarPropuesta) {
+            // "Editar antes de enviar" (M22): carga la respuesta automática propuesta en el compositor.
+            pqrsService.propuestaAutomatizacion(id).ifPresent(propuesta -> {
+                RespuestaFormulario formulario = new RespuestaFormulario();
+                formulario.setAsunto(propuesta.asunto());
+                formulario.setCuerpo(propuesta.cuerpo());
+                formulario.setPlantillaId(propuesta.plantillaId());
                 formulario.setIncluirArchivosPlantilla(true);
                 model.addAttribute("formulario", formulario);
             });
@@ -206,6 +217,32 @@ public class CasoController {
         return "redirect:/pqrs/" + id;
     }
 
+    /** Confirma la respuesta automática propuesta (M22, CU-02-HU-04): la envía y deja el caso en atención. */
+    @PostMapping("/{id}/automatizacion/confirmar")
+    public String confirmarAutomatizacion(@PathVariable Long id, Principal principal,
+                                          RedirectAttributes redireccion) {
+        try {
+            pqrsService.confirmarAutomatizacion(id, principal.getName());
+            redireccion.addFlashAttribute("mensajeOk", "Respuesta automática enviada. El caso queda en atención.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/pqrs/" + id;
+    }
+
+    /** Descarta la respuesta automática propuesta (M22, CU-02-HU-04): no envía nada y pasa a atención manual. */
+    @PostMapping("/{id}/automatizacion/descartar")
+    public String descartarAutomatizacion(@PathVariable Long id, Principal principal,
+                                          RedirectAttributes redireccion) {
+        try {
+            pqrsService.descartarAutomatizacion(id, principal.getName());
+            redireccion.addFlashAttribute("mensajeOk", "Respuesta automática descartada. El caso pasa a atención manual.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/pqrs/" + id;
+    }
+
     /**
      * Convierte los archivos del formulario al tipo que entiende el servicio. Se ignora el campo vacío que envía el
      * navegador cuando no se elige ningún archivo; un archivo elegido pero vacío sí pasa, y el servicio lo rechaza.
@@ -229,6 +266,7 @@ public class CasoController {
     private void cargarCaso(Long id, Principal principal, Model model) {
         model.addAttribute("caso", pqrsService.detalle(id, principal.getName()));
         model.addAttribute("usuario", principal.getName());
+        model.addAttribute("automatizacionPropuesta", pqrsService.propuestaAutomatizacion(id).orElse(null));
         model.addAttribute("sugerida", respuestaSugeridaService.sugerir(id).orElse(null));
         model.addAttribute("sugerenciasPlantilla", respuestaSugeridaService.sugerirPlantillas(id));
         if (!model.containsAttribute("formulario")) {

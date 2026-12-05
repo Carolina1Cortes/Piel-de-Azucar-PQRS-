@@ -1567,6 +1567,39 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         verify(mensajeRepository, never()).save(any());
     }
 
+    @Test
+    void laPropuestaDeAutomatizacionDevuelveElAsuntoYElCuerpoConLasVariablesReemplazadas() {
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
+        when(notificacionService.personalizar("Estado de tu pedido", caso)).thenReturn("Estado de tu pedido");
+        when(notificacionService.personalizar("Hola {nombre}, tu caso {radicado} va en proceso.", caso))
+                .thenReturn("Hola Camila Rojas, tu caso PQRS-2026-000004 va en proceso.");
+
+        PropuestaAutomatizacion propuesta = servicio.propuestaAutomatizacion(4L).orElseThrow();
+
+        assertThat(propuesta.plantillaId()).isEqualTo(7L);
+        assertThat(propuesta.asunto()).isEqualTo("Estado de tu pedido");
+        assertThat(propuesta.cuerpo()).isEqualTo("Hola Camila Rojas, tu caso PQRS-2026-000004 va en proceso.");
+    }
+
+    @Test
+    void noHayPropuestaDeAutomatizacionSiLaPropuestaNoEstaPendiente() {
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        caso.setAutomatizacionEstado(co.edu.unal.apolo.dominio.EstadoAutomatizacion.CONFIRMADA);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
+
+        assertThat(servicio.propuestaAutomatizacion(4L)).isEmpty();
+    }
+
+    @Test
+    void noHayPropuestaDeAutomatizacionSiNoHayPlantillaAsociada() {
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        caso.setPlantillaPropuesta(null);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
+
+        assertThat(servicio.propuestaAutomatizacion(4L)).isEmpty();
+    }
+
     // ---------- ayudas
 
     private void prepararNota(Pqrs pqrs, Usuario usuario) {

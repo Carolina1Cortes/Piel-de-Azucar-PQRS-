@@ -52,6 +52,7 @@ import co.edu.unal.apolo.servicios.DetalleCaso.PasoVista;
 import co.edu.unal.apolo.servicios.DetalleCaso.ResolucionVista;
 import co.edu.unal.apolo.servicios.DetalleCaso.RegistroVista;
 import co.edu.unal.apolo.servicios.PqrsService;
+import co.edu.unal.apolo.servicios.PropuestaAutomatizacion;
 import co.edu.unal.apolo.servicios.RecursoNoEncontradoException;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 import co.edu.unal.apolo.servicios.RespuestaSugerida;
@@ -726,5 +727,96 @@ class CasoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Toma el caso antes de escalarlo")))
                 .andExpect(content().string(containsString("El caso ya fue resuelto")));
+    }
+
+    // ---------- automatización supervisada en el caso (M22, CU-02-HU-04)
+
+    @Test
+    void conPropuestaPendienteElCasoMuestraLaTarjetaConLasTresAcciones() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(pqrsService.propuestaAutomatizacion(10L)).thenReturn(Optional.of(new PropuestaAutomatizacion(
+                7L, "Confirmación de envío", "Sobre tu pedido", "Hola Valentina, tu pedido va en camino.")));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists("automatizacionPropuesta"))
+                .andExpect(content().string(containsString("Automatización pendiente")))
+                .andExpect(content().string(containsString("Confirmación de envío")))
+                .andExpect(content().string(containsString("Hola Valentina, tu pedido va en camino.")))
+                .andExpect(content().string(containsString("Confirmar y enviar")))
+                .andExpect(content().string(containsString("Editar antes de enviar")))
+                .andExpect(content().string(containsString("Descartar")))
+                .andExpect(content().string(containsString("/pqrs/10/automatizacion/confirmar")))
+                .andExpect(content().string(containsString("/pqrs/10/automatizacion/descartar")))
+                .andExpect(content().string(containsString("usarPropuesta=true")));
+    }
+
+    @Test
+    void sinPropuestaPendienteElCasoNoMuestraLaTarjetaDeAutomatizacion() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        // propuestaAutomatizacion no se estuba: Mockito devuelve Optional.empty() por defecto.
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Automatización pendiente"))))
+                .andExpect(content().string(not(containsString("/pqrs/10/automatizacion/confirmar"))));
+    }
+
+    @Test
+    void editarAntesDeEnviarPrecargaElCompositorConLaRespuestaPropuesta() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(pqrsService.propuestaAutomatizacion(10L)).thenReturn(Optional.of(new PropuestaAutomatizacion(
+                7L, "Confirmación de envío", "Sobre tu pedido", "Hola Valentina, tu pedido va en camino.")));
+
+        mockMvc.perform(get("/pqrs/10").param("usarPropuesta", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hola Valentina, tu pedido va en camino.")));
+    }
+
+    @Test
+    void confirmarLaAutomatizacionLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/confirmar").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(pqrsService).confirmarAutomatizacion(10L, CORREO);
+    }
+
+    @Test
+    void siOtraPersonaYaDecidioConfirmarMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("La automatización de este caso ya fue decidida por otra persona"))
+                .when(pqrsService).confirmarAutomatizacion(10L, CORREO);
+
+        mockMvc.perform(post("/pqrs/10/automatizacion/confirmar").with(csrf()))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError",
+                        "La automatización de este caso ya fue decidida por otra persona"));
+    }
+
+    @Test
+    void confirmarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/confirmar"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).confirmarAutomatizacion(any(), any());
+    }
+
+    @Test
+    void descartarLaAutomatizacionLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/descartar").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(pqrsService).descartarAutomatizacion(10L, CORREO);
+    }
+
+    @Test
+    void descartarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/descartar"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).descartarAutomatizacion(any(), any());
     }
 }

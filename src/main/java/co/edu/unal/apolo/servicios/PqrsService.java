@@ -497,6 +497,27 @@ public class PqrsService {
     }
 
     /**
+     * La respuesta automática propuesta de un caso (M22), con las variables ya reemplazadas, para mostrarla en la
+     * pantalla del caso y precargarla al "Editar antes de enviar". Solo tiene valor cuando la propuesta sigue
+     * PENDIENTE y conserva su plantilla; en cualquier otro caso devuelve vacío. Es de solo lectura y no aplica
+     * las reglas de permiso (eso lo hacen confirmar/descartar); el controlador solo la muestra.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PropuestaAutomatizacion> propuestaAutomatizacion(Long pqrsId) {
+        Pqrs pqrs = buscarPorId(pqrsId);
+        if (pqrs.getAutomatizacionEstado() != EstadoAutomatizacion.PENDIENTE) {
+            return Optional.empty();
+        }
+        PlantillaRespuesta plantilla = pqrs.getPlantillaPropuesta();
+        if (plantilla == null) {
+            return Optional.empty();
+        }
+        String asunto = asuntoDeRespuesta(pqrs, notificacionService.personalizar(plantilla.getAsunto(), pqrs));
+        String cuerpo = notificacionService.personalizar(plantilla.getCuerpo(), pqrs);
+        return Optional.of(new PropuestaAutomatizacion(plantilla.getId(), plantilla.getNombre(), asunto, cuerpo));
+    }
+
+    /**
      * Comprueba que se puede decidir la automatización: el operador no está bloqueado, ve el caso (visibilidad
      * por rol) y la propuesta sigue PENDIENTE. Si otra persona ya decidió, da un mensaje claro.
      */
