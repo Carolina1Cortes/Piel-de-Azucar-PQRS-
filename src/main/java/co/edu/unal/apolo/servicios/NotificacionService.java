@@ -130,6 +130,26 @@ public class NotificacionService {
         crearPara(List.of(destino), TipoNotificacion.CASO_DELEGADO, pqrs, texto);
     }
 
+    /**
+     * Aviso de plazo próximo (CU-00-HU-05, M24): faltan pocos días hábiles. Una sola vez por caso y tipo. Al
+     * responsable o, si no tiene, a los Admin activos. {@code diasRestantes} es solo para el texto.
+     */
+    @Transactional
+    public void notificarPlazoProximo(Pqrs pqrs, int diasRestantes) {
+        String texto = "El caso " + referencia(pqrs) + " vence en " + diasRestantes + " día(s) hábil(es)";
+        crearUnaVezPara(destinatariosResponsableOAdmins(pqrs), TipoNotificacion.PLAZO_PROXIMO, pqrs, texto);
+    }
+
+    /**
+     * Aviso de caso vencido (CU-00-HU-05, M24): la fecha límite ya pasó. Una sola vez por caso y tipo. Al
+     * responsable o, si no tiene, a los Admin activos.
+     */
+    @Transactional
+    public void notificarCasoVencido(Pqrs pqrs) {
+        String texto = "El caso " + referencia(pqrs) + " venció su plazo de atención";
+        crearUnaVezPara(destinatariosResponsableOAdmins(pqrs), TipoNotificacion.CASO_VENCIDO, pqrs, texto);
+    }
+
     // ---------- destinatarios
 
     /** El responsable del caso si lo hay y no está bloqueado; si no, todos los operadores y admins activos. */
@@ -143,6 +163,26 @@ public class NotificacionService {
 
     private List<Usuario> activosConRol(Rol rol) {
         return usuarioRepository.findByRolAndBloqueadoFalse(rol);
+    }
+
+    /** El responsable del caso si lo hay y no está bloqueado; si no, todos los Admin activos (alertas de plazo). */
+    private List<Usuario> destinatariosResponsableOAdmins(Pqrs pqrs) {
+        Usuario responsable = pqrs.getResponsable();
+        if (responsable != null && !responsable.isBloqueado()) {
+            return List.of(responsable);
+        }
+        return activosConRol(Rol.ADMIN);
+    }
+
+    /**
+     * Crea la notificación una sola vez por caso y tipo (CU-00-HU-05): si ya existe una de ese tipo para el caso,
+     * no hace nada (sin importar el destinatario ni si ya se leyó). Así las pasadas diarias no repiten el aviso.
+     */
+    private void crearUnaVezPara(List<Usuario> destinatarios, TipoNotificacion tipo, Pqrs pqrs, String texto) {
+        if (notificacionRepository.existsByPqrsIdAndTipo(pqrs.getId(), tipo)) {
+            return;
+        }
+        crearPara(destinatarios, tipo, pqrs, texto);
     }
 
     /** Crea una notificación por cada destinatario (sin repetir por id) y nunca para un usuario bloqueado. */

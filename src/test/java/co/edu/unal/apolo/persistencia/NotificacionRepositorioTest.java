@@ -73,4 +73,19 @@ class NotificacionRepositorioTest {
 
         assertThat(notificacionRepository.findByPqrsIdAndLeidaFalse(caso.getId())).hasSize(1);
     }
+
+    @Test
+    void sabeSiYaExisteUnaNotificacionDeUnTipoParaUnCaso() {
+        assertThat(notificacionRepository.existsByPqrsIdAndTipo(caso.getId(), TipoNotificacion.PLAZO_PROXIMO))
+                .isFalse();
+
+        Notificacion plazo = notificacion(operador, false, LocalDateTime.of(2026, 11, 1, 9, 0));
+        plazo.setTipo(TipoNotificacion.PLAZO_PROXIMO);
+        notificacionRepository.save(plazo);
+
+        assertThat(notificacionRepository.existsByPqrsIdAndTipo(caso.getId(), TipoNotificacion.PLAZO_PROXIMO))
+                .isTrue();
+        assertThat(notificacionRepository.existsByPqrsIdAndTipo(caso.getId(), TipoNotificacion.CASO_VENCIDO))
+                .isFalse();
+    }
 }

@@ -42,6 +42,9 @@ public interface PqrsRepository extends JpaRepository<Pqrs, Long>, JpaSpecificat
     /** PQRS sin resolver cuya fecha límite ya pasó respecto de la fecha dada (estado distinto de RESUELTA). */
     List<Pqrs> findByEstadoNotAndFechaLimiteBefore(EstadoPqrs estado, LocalDate fecha);
 
+    /** PQRS cuyo estado es distinto del dado (CU-00-HU-05): las no resueltas, para revisar sus plazos. */
+    List<Pqrs> findByEstadoNot(EstadoPqrs estado);
+
     /** Todas las PQRS con cliente, tipo de consulta y responsable cargados, ordenadas por fecha límite. */
     @Query("""
             select p from Pqrs p

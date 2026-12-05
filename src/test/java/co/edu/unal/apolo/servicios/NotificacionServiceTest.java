@@ -164,6 +164,45 @@ class NotificacionServiceTest {
     }
 
     @Test
+    void elPlazoProximoAvisaAlResponsableUnaSolaVezPorCasoYTipo() {
+        Usuario responsable = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = pqrs(18L, "PQRS-2026-000018", responsable);
+        when(notificacionRepository.existsByPqrsIdAndTipo(18L, TipoNotificacion.PLAZO_PROXIMO)).thenReturn(false);
+
+        servicio.notificarPlazoProximo(caso, 2);
+
+        List<Notificacion> notificaciones = guardadas();
+        assertThat(notificaciones).hasSize(1);
+        assertThat(notificaciones.get(0).getUsuario()).isSameAs(responsable);
+        assertThat(notificaciones.get(0).getTipo()).isEqualTo(TipoNotificacion.PLAZO_PROXIMO);
+        assertThat(notificaciones.get(0).getTexto()).contains("2 día(s) hábil(es)");
+    }
+
+    @Test
+    void noRepiteLaAlertaDePlazoSiYaExisteUnaDeEseTipoParaElCaso() {
+        Pqrs caso = pqrs(19L, "PQRS-2026-000019", usuario(2L, Rol.OPERADOR, false));
+        when(notificacionRepository.existsByPqrsIdAndTipo(19L, TipoNotificacion.PLAZO_PROXIMO)).thenReturn(true);
+
+        servicio.notificarPlazoProximo(caso, 1);
+
+        verify(notificacionRepository, never()).save(any());
+    }
+
+    @Test
+    void elCasoVencidoSinResponsableAvisaALosAdminsActivosUnaSolaVez() {
+        Pqrs caso = pqrs(20L, "PQRS-2026-000020", null);
+        when(notificacionRepository.existsByPqrsIdAndTipo(20L, TipoNotificacion.CASO_VENCIDO)).thenReturn(false);
+        when(usuarioRepository.findByRolAndBloqueadoFalse(Rol.ADMIN)).thenReturn(List.of(usuario(1L, Rol.ADMIN, false)));
+
+        servicio.notificarCasoVencido(caso);
+
+        List<Notificacion> notificaciones = guardadas();
+        assertThat(notificaciones).hasSize(1);
+        assertThat(notificaciones.get(0).getUsuario().getId()).isEqualTo(1L);
+        assertThat(notificaciones.get(0).getTipo()).isEqualTo(TipoNotificacion.CASO_VENCIDO);
+    }
+
+    @Test
     void listaYCuentaLasNoLeidasDelUsuario() {
         servicio.listar(2L);
         servicio.contarNoLeidas(2L);
