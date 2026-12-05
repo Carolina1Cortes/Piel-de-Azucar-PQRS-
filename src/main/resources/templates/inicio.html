@@ -11,28 +11,127 @@
 <main>
     <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
     <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
+    <div class="mensaje info" th:if="${mensajeInfo}" th:text="${mensajeInfo}">Info</div>
 
     <h2>Bandeja de PQRS</h2>
     <p class="nota">Ordenada por fecha límite. El plazo se cuenta en días hábiles (sin fines de semana ni festivos).</p>
 
-    <nav class="filtros">
-        <a th:href="@{/(filtro='todos')}" th:classappend="${filtro == 'todos'} ? 'activo'">Todos</a>
-        <a th:href="@{/(filtro='criticos')}" th:classappend="${filtro == 'criticos'} ? 'activo'">Críticos</a>
-        <a class="boton secundario" th:if="${esLider}" th:href="@{/plantillas}">Plantillas de respuesta</a>
-        <a class="boton secundario" th:if="${esLider}" th:href="@{/operadores}">Operadores</a>
-        <a class="boton" th:href="@{/simulador}">Simular correo entrante</a>
-    </nav>
+    <!-- Barra de filtros compacta (una sola fila; en celular se pliega). GET para que los filtros queden en la URL. -->
+    <form class="barra-filtros" method="get" th:action="@{/}" th:object="${filtro}">
+        <details class="filtros-plegable">
+            <summary class="filtros-resumen boton secundario">Filtros</summary>
+            <div class="filtros-campos">
+                <label class="campo-buscar">
+                    <span class="sr-only">Buscar</span>
+                    <svg th:replace="~{fragmentos :: icono('buscar')}"></svg>
+                    <input type="search" name="q" th:value="*{q}"
+                           placeholder="Radicado, asunto, nombre o correo" aria-label="Buscar">
+                </label>
 
+                <select name="categoria" aria-label="Categoría">
+                    <option value="">Categoría</option>
+                    <option th:each="c : ${categorias}" th:value="${c.name()}" th:text="${c.etiqueta}"
+                            th:selected="${filtro.categoria != null and filtro.categoria == c}">Categoría</option>
+                </select>
+
+                <select name="prioridad" aria-label="Prioridad">
+                    <option value="">Prioridad</option>
+                    <option th:each="p : ${prioridades}" th:value="${p.name()}" th:text="${p.etiqueta}"
+                            th:selected="${filtro.prioridad != null and filtro.prioridad == p}">Prioridad</option>
+                </select>
+
+                <select name="estado" aria-label="Estado">
+                    <option value="">Estado</option>
+                    <option th:each="e : ${estados}" th:value="${e.name()}" th:text="${e.etiqueta}"
+                            th:selected="${filtro.estado != null and filtro.estado == e}">Estado</option>
+                </select>
+
+                <select name="automatizacion" aria-label="Automatización">
+                    <option value="">Automatización</option>
+                    <option th:each="a : ${automatizaciones}" th:value="${a.name()}" th:text="${a.etiqueta}"
+                            th:selected="${filtro.automatizacion != null and filtro.automatizacion == a}">Automatización</option>
+                </select>
+
+                <select name="responsable" aria-label="Responsable">
+                    <option value="todos" th:selected="${filtro.responsable.name() == 'TODOS'}">Responsable: todos</option>
+                    <option value="mios" th:selected="${filtro.responsable.name() == 'MIOS'}">Míos</option>
+                    <option value="sin_asignar" th:selected="${filtro.responsable.name() == 'SIN_ASIGNAR'}">Sin asignar</option>
+                </select>
+
+                <select name="orden" aria-label="Orden">
+                    <option value="vence" th:selected="${filtro.orden.name() == 'VENCE'}">Orden: vence primero</option>
+                    <option value="prioridad" th:selected="${filtro.orden.name() == 'PRIORIDAD'}">Prioridad</option>
+                    <option value="llegada" th:selected="${filtro.orden.name() == 'LLEGADA'}">Más recientes</option>
+                </select>
+
+                <details class="rango-fechas">
+                    <summary class="boton secundario">Fechas</summary>
+                    <div class="rango-campos">
+                        <label>Desde
+                            <input type="date" name="desde"
+                                   th:value="${filtro.desde != null} ? ${#temporals.format(filtro.desde, 'yyyy-MM-dd')} : ''">
+                        </label>
+                        <label>Hasta
+                            <input type="date" name="hasta"
+                                   th:value="${filtro.hasta != null} ? ${#temporals.format(filtro.hasta, 'yyyy-MM-dd')} : ''">
+                        </label>
+                    </div>
+                </details>
+
+                <button class="boton" type="submit">Aplicar</button>
+            </div>
+        </details>
+    </form>
+
+    <!-- Chips de los filtros aplicados: cada "x" vuelve a la bandeja sin ese filtro; "Limpiar todo" quita todos. -->
+    <div class="chips" th:if="${hayFiltros}">
+        <span class="chip" th:if="${filtro.q != null}">
+            <span th:text="'Buscar: ' + ${filtro.q}">Buscar</span>
+            <a class="chip-x" title="Quitar" aria-label="Quitar búsqueda"
+               th:href="@{/(categoria=${filtro.categoria},prioridad=${filtro.prioridad},estado=${filtro.estado},automatizacion=${filtro.automatizacion},desde=${filtro.desde},hasta=${filtro.hasta},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()})}">×</a>
+        </span>
+        <span class="chip" th:if="${filtro.categoria != null}">
+            <span th:text="${filtro.categoria.etiqueta}">Categoría</span>
+            <a class="chip-x" title="Quitar" aria-label="Quitar categoría"
+               th:href="@{/(q=${filtro.q},prioridad=${filtro.prioridad},estado=${filtro.estado},automatizacion=${filtro.automatizacion},desde=${filtro.desde},hasta=${filtro.hasta},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()})}">×</a>
+        </span>
+        <span class="chip" th:if="${filtro.prioridad != null}">
+            <span th:text="'Prioridad: ' + ${filtro.prioridad.etiqueta}">Prioridad</span>
+            <a class="chip-x" title="Quitar" aria-label="Quitar prioridad"
+               th:href="@{/(q=${filtro.q},categoria=${filtro.categoria},estado=${filtro.estado},automatizacion=${filtro.automatizacion},desde=${filtro.desde},hasta=${filtro.hasta},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()})}">×</a>
+        </span>
+        <span class="chip" th:if="${filtro.estado != null}">
+            <span th:text="'Estado: ' + ${filtro.estado.etiqueta}">Estado</span>
+            <a class="chip-x" title="Quitar" aria-label="Quitar estado"
+               th:href="@{/(q=${filtro.q},categoria=${filtro.categoria},prioridad=${filtro.prioridad},automatizacion=${filtro.automatizacion},desde=${filtro.desde},hasta=${filtro.hasta},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()})}">×</a>
+        </span>
+        <span class="chip" th:if="${filtro.automatizacion != null}">
+            <span th:text="'Automatización: ' + ${filtro.automatizacion.etiqueta}">Automatización</span>
+            <a class="chip-x" title="Quitar" aria-label="Quitar automatización"
+               th:href="@{/(q=${filtro.q},categoria=${filtro.categoria},prioridad=${filtro.prioridad},estado=${filtro.estado},desde=${filtro.desde},hasta=${filtro.hasta},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()})}">×</a>
+        </span>
+        <span class="chip" th:if="${filtro.desde != null or filtro.hasta != null}">
+            <span th:text="'Fechas: ' + (${filtro.desde} ?: '…') + ' a ' + (${filtro.hasta} ?: '…')">Fechas</span>
+            <a class="chip-x" title="Quitar" aria-label="Quitar rango de fechas"
+               th:href="@{/(q=${filtro.q},categoria=${filtro.categoria},prioridad=${filtro.prioridad},estado=${filtro.estado},automatizacion=${filtro.automatizacion},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()})}">×</a>
+        </span>
+        <span class="chip" th:if="${filtro.responsable.name() != 'TODOS'}">
+            <span th:text="${filtro.responsable.name() == 'MIOS'} ? 'Míos' : 'Sin asignar'">Responsable</span>
+            <a class="chip-x" title="Quitar" aria-label="Quitar responsable"
+               th:href="@{/(q=${filtro.q},categoria=${filtro.categoria},prioridad=${filtro.prioridad},estado=${filtro.estado},automatizacion=${filtro.automatizacion},desde=${filtro.desde},hasta=${filtro.hasta},orden=${filtro.orden.name().toLowerCase()})}">×</a>
+        </span>
+        <a class="chip-limpiar" th:href="@{/}">Limpiar todo</a>
+    </div>
+
+    <!-- Tabla compacta: toda la fila es clicable. La columna Automatización es una etiqueta pequeña. -->
     <div class="tabla-scroll">
-        <table>
+        <table class="tabla-bandeja">
             <thead>
             <tr>
-                <th>ID</th>
                 <th>Radicado</th>
-                <th>Canal</th>
-                <th>Asunto</th>
-                <th>Cliente</th>
+                <th>Cliente y asunto</th>
                 <th>Categoría</th>
+                <th>Automatización</th>
                 <th>Prioridad</th>
                 <th>Estado</th>
                 <th>Responsable</th>
@@ -40,13 +139,20 @@
             </tr>
             </thead>
             <tbody>
-            <tr th:each="r : ${pqrs}">
-                <td><a th:href="@{/pqrs/{id}(id=${r.pqrs().id})}" th:text="${r.pqrs().id}">1</a></td>
-                <td th:text="${r.pqrs().radicado != null} ? ${r.pqrs().radicado} : '—'">—</td>
-                <td th:text="${r.pqrs().canal != null} ? ${r.pqrs().canal.etiqueta} : '—'">Gmail</td>
-                <td><a th:href="@{/pqrs/{id}(id=${r.pqrs().id})}" th:text="${r.pqrs().asunto}">Asunto</a></td>
-                <td th:text="${r.pqrs().cliente.nombre}">Cliente</td>
+            <tr th:each="r : ${pagina.content}" class="fila-clicable">
+                <td>
+                    <a class="enlace-fila" th:href="@{/pqrs/{id}(id=${r.pqrs().id})}"
+                       th:text="${r.pqrs().radicado != null} ? ${r.pqrs().radicado} : ('#' + ${r.pqrs().id})">PQRS-2026-000001</a>
+                </td>
+                <td class="celda-cliente">
+                    <span class="avatar-fila" th:text="${#strings.substring(r.pqrs().cliente.nombre + ' ', 0, 1).toUpperCase()}">C</span>
+                    <span class="cliente-asunto">
+                        <span class="cliente-nombre" th:text="${r.pqrs().cliente.nombre}">Cliente</span>
+                        <span class="cliente-sub" th:text="${r.pqrs().asunto}">Asunto</span>
+                    </span>
+                </td>
                 <td th:text="${r.pqrs().tipoConsulta.categoria.etiqueta}">Categoría</td>
+                <td><span class="etiqueta etiqueta-sm" th:text="${r.pqrs().tipoConsulta.automatizacion.etiqueta}">Asistida</span></td>
                 <td><span class="etiqueta" th:classappend="'prio-' + ${r.pqrs().prioridad.name().toLowerCase()}" th:text="${r.pqrs().prioridad.etiqueta}">Media</span></td>
                 <td><span class="etiqueta" th:classappend="'estado-' + ${r.pqrs().estado.name().toLowerCase()}" th:text="${r.pqrs().estado.etiqueta}">Pendiente</span></td>
                 <td th:text="${r.pqrs().responsable != null} ? ${r.pqrs().responsable.nombre} : '—'">—</td>
@@ -59,12 +165,24 @@
                            th:text="${r.diasAbsolutos()} + ' día(s) hábil(es)'">5 días</small>
                 </td>
             </tr>
-            <tr th:if="${#lists.isEmpty(pqrs)}">
-                <td colspan="10">No hay PQRS para este filtro.</td>
+            <tr th:if="${pagina.empty}">
+                <td colspan="8" class="sin-resultados">
+                    No se encontraron casos con estos filtros.
+                    <a class="boton secundario" th:href="@{/}">Limpiar filtros</a>
+                </td>
             </tr>
             </tbody>
         </table>
     </div>
+
+    <!-- Paginación de 20. Los enlaces conservan los filtros actuales y solo cambian la página. -->
+    <nav class="paginacion" th:if="${pagina.totalPages > 1}">
+        <a class="boton secundario" th:if="${!pagina.first}"
+           th:href="@{/(q=${filtro.q},categoria=${filtro.categoria},prioridad=${filtro.prioridad},estado=${filtro.estado},automatizacion=${filtro.automatizacion},desde=${filtro.desde},hasta=${filtro.hasta},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()},pagina=${pagina.number - 1})}">← Anteriores</a>
+        <span class="paginacion-info" th:text="'Página ' + (${pagina.number} + 1) + ' de ' + ${pagina.totalPages}">Página 1 de 2</span>
+        <a class="boton secundario" th:if="${!pagina.last}"
+           th:href="@{/(q=${filtro.q},categoria=${filtro.categoria},prioridad=${filtro.prioridad},estado=${filtro.estado},automatizacion=${filtro.automatizacion},desde=${filtro.desde},hasta=${filtro.hasta},responsable=${filtro.responsable.name().toLowerCase()},orden=${filtro.orden.name().toLowerCase()},pagina=${pagina.number + 1})}">Siguientes →</a>
+    </nav>
 </main>
 </body>
 </html>
