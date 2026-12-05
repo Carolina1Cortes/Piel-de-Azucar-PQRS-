@@ -13,7 +13,6 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
 import co.edu.unal.apolo.dominio.EstadoPqrs;
 import co.edu.unal.apolo.dominio.Pqrs;
-import co.edu.unal.apolo.dominio.Prioridad;
 import co.edu.unal.apolo.dominio.TipoAccion;
 
 /**
@@ -60,8 +59,9 @@ class EstadisticasRepositoriosTest {
         List<Pqrs> enOctubre = pqrsRepository.findByResueltaPorIdAndEstadoAndFechaResolucionBetween(
                 OPERADOR1, EstadoPqrs.RESUELTA,
                 LocalDate.of(2026, 10, 1).atStartOfDay(), LocalDate.of(2026, 10, 31).atTime(LocalTime.MAX));
-        assertThat(enOctubre).extracting(Pqrs::getIdExterno).containsExactly("gmail-msg-006");
-        assertThat(enOctubre.get(0).getPrioridad()).isEqualTo(Prioridad.BAJA);
+        // gmail-msg-006 (2026-10-08) más el histórico de M16 029 (2026-10-02) y 030 (2026-10-05).
+        assertThat(enOctubre).extracting(Pqrs::getIdExterno)
+                .containsExactlyInAnyOrder("gmail-msg-006", "gmail-msg-029", "gmail-msg-030");
 
         List<Pqrs> fueraDeRango = pqrsRepository.findByResueltaPorIdAndEstadoAndFechaResolucionBetween(
                 OPERADOR1, EstadoPqrs.RESUELTA,
@@ -71,9 +71,10 @@ class EstadisticasRepositoriosTest {
 
     @Test
     void cuentaLosCasosEnCursoDelOperadorComoInstantaneaActual() {
-        // operador1 es responsable de las pqrs 4, 5, 7 y 8; ninguna está en estado RESUELTA.
+        // operador1 es responsable de 4,5,7,8 (iniciales) y 11,14,19,20 (M16) sin resolver = 8;
+        // sus casos resueltos 27,29,30 no cuentan como "en curso".
         long enCurso = pqrsRepository.countByResponsableIdAndEstadoNot(OPERADOR1, EstadoPqrs.RESUELTA);
-        assertThat(enCurso).isEqualTo(4);
+        assertThat(enCurso).isEqualTo(8);
     }
 
     @Test

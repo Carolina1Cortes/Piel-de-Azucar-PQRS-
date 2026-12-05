@@ -3,6 +3,8 @@ package co.edu.unal.apolo.servicios;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -10,8 +12,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import co.edu.unal.apolo.dominio.Adjunto;
 import co.edu.unal.apolo.dominio.CategoriaResolucion;
@@ -46,6 +53,8 @@ import co.edu.unal.apolo.servicios.DetalleCaso.RegistroVista;
 public class PqrsService {
 
     private static final int LARGO_MAXIMO_ASUNTO = 300;
+    /** Tamaño de página de la bandeja (CU-01-HU-03). */
+    static final int TAMANO_PAGINA = 20;
     /** Igual al largo de {@code registro_bitacora.notas_internas}. */
     static final int LARGO_MAXIMO_NOTA = 2000;
     /** Igual al largo de {@code registro_bitacora.motivo}. */
@@ -88,24 +97,157 @@ public class PqrsService {
     }
 
     /**
-     * Bandeja por rol (CU-03-HU-08): un ADMIN ve todas las PQRS; un OPERADOR solo las que le corresponden,
-     * es decir las que él atiende más las que no tienen responsable. Calcula los días hábiles restantes igual
-     * que {@link #listar(boolean)}.
+     * Búsqueda y bandeja por rol (CU-01-HU-03, CU-03-HU-08): aplica los filtros de {@code filtro} combinados con
+     * AND y <b>siempre</b> la visibilidad por rol (un ADMIN ve todas las PQRS; un OPERADOR solo las que atiende
+     * más las que no tienen responsable). Devuelve una página de {@link ResumenPqrs} de {@value #TAMANO_PAGINA}
+     * filas con los días hábiles restantes calculados contra la fecha actual. Ver "Especificación de filtros".
      */
     @Transactional(readOnly = true)
-    public List<ResumenPqrs> listarParaUsuario(String correoUsuario, boolean soloCriticas) {
+    public Page<ResumenPqrs> buscar(FiltroPqrs filtro, String correoUsuario, int pagina) {
+        FiltroPqrs efectivo = filtro == null ? FiltroPqrs.vacio() : filtro;
         Usuario usuario = buscarUsuario(correoUsuario);
-        List<Pqrs> casos;
+        Specification<Pqrs> especificacion = visibilidadPorRol(usuario)
+                .and(filtroResponsable(efectivo.responsable(), usuario))
+                .and(texto(efectivo.q()))
+                .and(igual("prioridad", efectivo.prioridad()))
+                .and(igual("estado", efectivo.estado()))
+                .and(igualEnTipoConsulta("categoria", efectivo.categoria()))
+                .and(igualEnTipoConsulta("automatizacion", efectivo.automatizacion()))
+                .and(rangoLlegada(efectivo.desde(), efectivo.hasta()))
+                .and(ordenarPor(efectivo.orden()));
+        int paginaSegura = Math.max(pagina, 0);
+        // El orden va dentro de la especificación (query.orderBy) porque necesita expresiones CASE; por eso el
+        // Pageable va sin Sort. La consulta de conteo de la paginación ignora el orden.
+        Pageable pageable = PageRequest.of(paginaSegura, TAMANO_PAGINA);
+        LocalDate hoy = LocalDate.now(reloj);
+        return pqrsRepository.findAll(especificacion, pageable)
+                .map(caso -> new ResumenPqrs(caso, diasHabiles.diasHabilesRestantes(hoy, caso.getFechaLimite())));
+    }
+
+    /** Visibilidad por rol: el ADMIN ve todo; el OPERADOR solo lo suyo más lo sin asignar (CU-03-HU-08). */
+    private Specification<Pqrs> visibilidadPorRol(Usuario usuario) {
         if (usuario.getRol() == Rol.ADMIN) {
-            casos = soloCriticas
-                    ? pqrsRepository.findByPrioridadConDetalle(Prioridad.CRITICA)
-                    : pqrsRepository.findAllConDetalle();
-        } else {
-            casos = soloCriticas
-                    ? pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(usuario.getId(), Prioridad.CRITICA)
-                    : pqrsRepository.findVisiblesParaOperadorConDetalle(usuario.getId());
+            return (raiz, consulta, cb) -> cb.conjunction();
         }
-        return aResumen(casos);
+        return (raiz, consulta, cb) -> cb.or(
+                cb.isNull(raiz.get("responsable")),
+                cb.equal(raiz.get("responsable").get("id"), usuario.getId()));
+    }
+
+    /** Filtro por responsable: mis casos, los sin asignar, o todos los que ya puede ver (sin predicado extra). */
+    private Specification<Pqrs> filtroResponsable(FiltroPqrs.Responsable responsable, Usuario usuario) {
+        return switch (responsable) {
+            case MIOS -> (raiz, consulta, cb) -> cb.equal(raiz.get("responsable").get("id"), usuario.getId());
+            case SIN_ASIGNAR -> (raiz, consulta, cb) -> cb.isNull(raiz.get("responsable"));
+            case TODOS -> (raiz, consulta, cb) -> cb.conjunction();
+        };
+    }
+
+    /**
+     * Búsqueda de texto sin tildes ni mayúsculas en radicado, asunto, nombre y correo del cliente. Pliega las
+     * vocales acentuadas y la ñ con {@code TRANSLATE} de H2 para que "envio" encuentre "envío".
+     */
+    private Specification<Pqrs> texto(String q) {
+        if (!StringUtils.hasText(q)) {
+            return (raiz, consulta, cb) -> cb.conjunction();
+        }
+        String patron = "%" + plegar(q.strip().toLowerCase()) + "%";
+        return (raiz, consulta, cb) -> {
+            var cliente = raiz.<Object>get("cliente");
+            return cb.or(
+                    cb.like(plegado(cb, raiz.get("radicado")), patron),
+                    cb.like(plegado(cb, raiz.get("asunto")), patron),
+                    cb.like(plegado(cb, cliente.get("nombre")), patron),
+                    cb.like(plegado(cb, cliente.get("correo")), patron));
+        };
+    }
+
+    /** Expresión SQL que pasa la columna a minúsculas y le quita las tildes y la ñ (TRANSLATE de H2). */
+    private jakarta.persistence.criteria.Expression<String> plegado(
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            jakarta.persistence.criteria.Expression<String> columna) {
+        return cb.function("translate", String.class, cb.lower(columna),
+                cb.literal("áéíóúüñ"), cb.literal("aeiouun"));
+    }
+
+    private static String plegar(String texto) {
+        return texto.replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o")
+                .replace("ú", "u").replace("ü", "u").replace("ñ", "n");
+    }
+
+    /** Igualdad simple sobre un atributo de la PQRS; sin valor no añade predicado. */
+    private <T> Specification<Pqrs> igual(String atributo, T valor) {
+        if (valor == null) {
+            return (raiz, consulta, cb) -> cb.conjunction();
+        }
+        return (raiz, consulta, cb) -> cb.equal(raiz.get(atributo), valor);
+    }
+
+    /** Igualdad sobre un atributo del tipo de consulta (categoría y automatización viven allí). */
+    private <T> Specification<Pqrs> igualEnTipoConsulta(String atributo, T valor) {
+        if (valor == null) {
+            return (raiz, consulta, cb) -> cb.conjunction();
+        }
+        return (raiz, consulta, cb) -> cb.equal(raiz.get("tipoConsulta").get(atributo), valor);
+    }
+
+    /** Rango inclusivo sobre la fecha de llegada; cada extremo es opcional. */
+    private Specification<Pqrs> rangoLlegada(LocalDate desde, LocalDate hasta) {
+        return (raiz, consulta, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> predicados = new ArrayList<>();
+            if (desde != null) {
+                predicados.add(cb.greaterThanOrEqualTo(raiz.get("fechaLlegada"), desde.atStartOfDay()));
+            }
+            if (hasta != null) {
+                predicados.add(cb.lessThanOrEqualTo(raiz.get("fechaLlegada"), hasta.atTime(LocalTime.MAX)));
+            }
+            return cb.and(predicados.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+    }
+
+    /**
+     * Orden de la bandeja, puesto dentro de la propia consulta ({@code query.orderBy}) porque necesita
+     * expresiones CASE que {@code Sort} no sabe expresar. {@code vence}: las abiertas primero y las resueltas al
+     * final, dentro de cada grupo por fecha límite ascendente. {@code prioridad}: Crítica &gt; Alta &gt; Media &gt;
+     * Baja. {@code llegada}: las más recientes primero. Todos desempatan por id para que el orden sea estable
+     * entre páginas. Esta "especificación" no filtra: solo fija el orden y devuelve un predicado verdadero.
+     */
+    private Specification<Pqrs> ordenarPor(FiltroPqrs.Orden orden) {
+        return (raiz, consulta, cb) -> {
+            List<jakarta.persistence.criteria.Order> ordenes = new ArrayList<>();
+            switch (orden) {
+                case VENCE -> {
+                    jakarta.persistence.criteria.Expression<Integer> resueltaAlFinal = cb.<Integer>selectCase()
+                            .when(cb.equal(raiz.get("estado"), EstadoPqrs.RESUELTA), 1)
+                            .otherwise(0);
+                    ordenes.add(cb.asc(resueltaAlFinal));
+                    ordenes.add(cb.asc(raiz.get("fechaLimite")));
+                    ordenes.add(cb.asc(raiz.get("id")));
+                }
+                case PRIORIDAD -> {
+                    ordenes.add(cb.asc(rangoPrioridad(raiz, cb)));
+                    ordenes.add(cb.asc(raiz.get("fechaLimite")));
+                    ordenes.add(cb.asc(raiz.get("id")));
+                }
+                case LLEGADA -> {
+                    ordenes.add(cb.desc(raiz.get("fechaLlegada")));
+                    ordenes.add(cb.desc(raiz.get("id")));
+                }
+            }
+            consulta.orderBy(ordenes);
+            return cb.conjunction();
+        };
+    }
+
+    /** Peso de la prioridad para ordenar de la más alta a la más baja (Crítica 0 … Baja 3). */
+    private jakarta.persistence.criteria.Expression<Integer> rangoPrioridad(
+            jakarta.persistence.criteria.Root<Pqrs> raiz,
+            jakarta.persistence.criteria.CriteriaBuilder cb) {
+        return cb.<Integer>selectCase()
+                .when(cb.equal(raiz.get("prioridad"), Prioridad.CRITICA), 0)
+                .when(cb.equal(raiz.get("prioridad"), Prioridad.ALTA), 1)
+                .when(cb.equal(raiz.get("prioridad"), Prioridad.MEDIA), 2)
+                .otherwise(3);
     }
 
     /** Mapea los casos a su resumen con los días hábiles restantes calculados contra la fecha actual. */
