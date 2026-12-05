@@ -7,7 +7,7 @@ import java.util.Properties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -28,8 +28,10 @@ import jakarta.mail.search.MessageIDTerm;
  * Adaptador que lee correos no vistos de Gmail por IMAP (CU-01-HU-03) y los entrega como
  * {@link CorreoEntrante}. Es el unico tipo de la capa de integracion que importa Jakarta Mail; no tiene reglas
  * de negocio (ni dedup, ni recorte, ni filtro de remitentes automaticos): eso lo decide la capa de servicios.
- * Solo existe como bean cuando {@code apolo.gmail.lector.activo=true}; apagado por defecto, de modo que la
- * aplicacion arranca sin conectarse a Gmail.
+ * Es el único bean de {@link LectorCorreo} activo en el modo Gmail, es decir cuando el usuario y la clave de
+ * aplicación están configurados ({@link GmailConfigurado}); sin esas credenciales se activa
+ * {@link LectorCorreoSimulado} en su lugar (M14), de modo que nunca hay dos beans del puerto a la vez. El lector
+ * real ya no necesita una propiedad aparte para encenderse: se activa con las mismas credenciales que el envío.
  * <p>
  * La lectura es en dos fases: {@link #leerNoVistos()} solo lee (no marca SEEN) y
  * {@link #confirmarProcesado(CorreoEntrante)} marca SEEN por Message-ID despues de que el servicio proceso el
@@ -37,7 +39,7 @@ import jakarta.mail.search.MessageIDTerm;
  * completo del correo.
  */
 @Component
-@ConditionalOnProperty(prefix = "apolo.gmail.lector", name = "activo", havingValue = "true")
+@Conditional(GmailConfigurado.class)
 public class LectorCorreoGmail implements LectorCorreo {
 
     private static final Logger LOG = LoggerFactory.getLogger(LectorCorreoGmail.class);

@@ -24,14 +24,14 @@ import jakarta.mail.internet.MimeMessage;
 
 /**
  * Canal real que responde a la persona cliente por SMTP de Gmail (CU-02-HU-03).
- * Es el único bean de {@link CanalMensajeria} activo cuando {@code apolo.gmail.usuario} trae un usuario no vacío
- * (lo decide {@link UsuarioGmailConfigurado}); cuando esa propiedad falta o está vacía, se activa
- * {@link CanalSimulado} en su lugar, de modo que nunca hay dos beans del puerto a la vez.
+ * Es el único bean de {@link CanalMensajeria} activo en el modo Gmail, es decir cuando el usuario y la clave de
+ * aplicación están configurados (lo decide {@link GmailConfigurado}); si falta cualquiera de las dos
+ * credenciales se activa {@link CanalSimulado} en su lugar, de modo que nunca hay dos beans del puerto a la vez.
  * Solo anexa adjuntos JPG, PNG o PDF cuya suma no supere el máximo del canal; el resto se ignora y se registra.
  * Los logs nunca imprimen la clave de aplicación ni el cuerpo completo del correo.
  */
 @Component
-@Conditional(UsuarioGmailConfigurado.class)
+@Conditional(GmailConfigurado.class)
 public class GmailCanal implements CanalMensajeria {
 
     private static final Logger LOG = LoggerFactory.getLogger(GmailCanal.class);

@@ -1,57 +1,93 @@
 package co.edu.unal.apolo.servicios;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
 
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.TipoConsulta;
+import co.edu.unal.apolo.integracion.BuzonSimulado;
+import co.edu.unal.apolo.integracion.CorreoEntrante;
+import co.edu.unal.apolo.persistencia.PqrsRepository;
 import co.edu.unal.apolo.persistencia.TipoConsultaRepository;
 
+/**
+ * Pruebas de {@link EntradaSimuladaService} con Mockito (M14): el simulador deposita el correo en el
+ * {@link BuzonSimulado}, pide a {@link RecepcionProgramadaService} que procese y devuelve la PQRS creada
+ * buscándola por su identificador, de modo que recorre el mismo camino que Gmail.
+ */
 @ExtendWith(MockitoExtension.class)
 class EntradaSimuladaServiceTest {
 
     @Mock private TipoConsultaRepository tipoConsultaRepository;
-    @Mock private RecepcionCorreoService recepcionCorreoService;
+    @Mock private BuzonSimulado buzon;
+    @Mock private RecepcionProgramadaService recepcionProgramadaService;
+    @Mock private PqrsRepository pqrsRepository;
 
     private EntradaSimuladaService servicio;
 
     @BeforeEach
     void preparar() {
-        servicio = new EntradaSimuladaService(tipoConsultaRepository, recepcionCorreoService);
+        servicio = new EntradaSimuladaService(tipoConsultaRepository, buzon, recepcionProgramadaService,
+                pqrsRepository);
     }
 
     @Test
-    void registrarCorreoEntranteDelegaEnElServicioDeRecepcion() {
+    void registrarCorreoDepositaEnElBuzonConIdSimuladoYProcesa() {
         Pqrs creada = new Pqrs();
-        when(recepcionCorreoService.recibir("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L, null))
-                .thenReturn(creada);
+        creada.setId(1000L);
+        ArgumentCaptor<CorreoEntrante> correoCaptor = ArgumentCaptor.forClass(CorreoEntrante.class);
+        when(pqrsRepository.findByIdExterno(any())).thenReturn(Optional.of(creada));
 
-        Pqrs resultado = servicio.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L);
+        Pqrs resultado = servicio.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola");
 
         assertThat(resultado).isSameAs(creada);
-        verify(recepcionCorreoService).recibir("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L, null);
+        verify(buzon).depositar(correoCaptor.capture());
+        CorreoEntrante depositado = correoCaptor.getValue();
+        assertThat(depositado.messageId()).startsWith("simulado-");
+        assertThat(depositado.nombre()).isEqualTo("Ana Torres");
+        assertThat(depositado.correo()).isEqualTo("ana@example.com");
+        assertThat(depositado.asunto()).isEqualTo("Mi pedido");
+        assertThat(depositado.cuerpo()).isEqualTo("Hola");
+        verify(recepcionProgramadaService).procesarCorreosNuevos();
     }
 
     @Test
-    void registrarCorreoEntranteSinTipoDelegaConNull() {
+    void depositaAntesDeProcesarYProcesaAntesDeBuscarLaPqrs() {
+        // El orden importa: la PQRS la crea procesarCorreosNuevos, así que se deposita, se procesa y recién
+        // entonces se busca por id_externo, igual que el camino de Gmail.
         Pqrs creada = new Pqrs();
-        when(recepcionCorreoService.recibir("Ana", "ana@example.com", "Hola", "Buenas", null, null))
-                .thenReturn(creada);
+        creada.setId(2000L);
+        when(pqrsRepository.findByIdExterno(any())).thenReturn(Optional.of(creada));
 
-        Pqrs resultado = servicio.registrarCorreoEntrante("Ana", "ana@example.com", "Hola", "Buenas", null);
+        servicio.registrarCorreoEntrante("Ana", "ana@example.com", "Hola", "Buenas");
 
-        assertThat(resultado).isSameAs(creada);
-        verify(recepcionCorreoService).recibir("Ana", "ana@example.com", "Hola", "Buenas", null, null);
+        InOrder orden = org.mockito.Mockito.inOrder(buzon, recepcionProgramadaService, pqrsRepository);
+        orden.verify(buzon).depositar(any(CorreoEntrante.class));
+        orden.verify(recepcionProgramadaService).procesarCorreosNuevos();
+        orden.verify(pqrsRepository).findByIdExterno(any());
+    }
+
+    @Test
+    void siNoSeCreaLaPqrsLanzaReglaNegocio() {
+        when(pqrsRepository.findByIdExterno(any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.registrarCorreoEntrante("Ana", "ana@example.com", "Hola", "Buenas"))
+                .isInstanceOf(ReglaNegocioException.class);
     }
 
     @Test
