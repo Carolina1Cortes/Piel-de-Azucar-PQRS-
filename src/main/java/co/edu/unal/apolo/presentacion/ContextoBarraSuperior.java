@@ -1,6 +1,9 @@
 package co.edu.unal.apolo.presentacion;
 
 import java.security.Principal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -12,6 +15,7 @@ import co.edu.unal.apolo.dominio.Usuario;
 import co.edu.unal.apolo.integracion.ModoCanal;
 import co.edu.unal.apolo.persistencia.UsuarioRepository;
 import co.edu.unal.apolo.servicios.ConexionCanalService;
+import co.edu.unal.apolo.servicios.NotificacionService;
 
 /**
  * Aporta a todas las vistas los datos de la barra superior (M17, CU-00-HU-03): el nombre, el rol y las iniciales
@@ -26,13 +30,22 @@ import co.edu.unal.apolo.servicios.ConexionCanalService;
 @ControllerAdvice
 public class ContextoBarraSuperior {
 
+    /** Cuántas notificaciones recientes muestra el panel de la campana. */
+    private static final int MAXIMO_PANEL = 10;
+
     private final ObjectProvider<UsuarioRepository> usuarioRepository;
     private final ObjectProvider<ConexionCanalService> conexionCanalService;
+    private final ObjectProvider<NotificacionService> notificacionService;
+    private final ObjectProvider<Clock> reloj;
 
     public ContextoBarraSuperior(ObjectProvider<UsuarioRepository> usuarioRepository,
-                                 ObjectProvider<ConexionCanalService> conexionCanalService) {
+                                 ObjectProvider<ConexionCanalService> conexionCanalService,
+                                 ObjectProvider<NotificacionService> notificacionService,
+                                 ObjectProvider<Clock> reloj) {
         this.usuarioRepository = usuarioRepository;
         this.conexionCanalService = conexionCanalService;
+        this.notificacionService = notificacionService;
+        this.reloj = reloj;
     }
 
     /** Nombre de quien inició sesión; el correo si no se encuentra el usuario; vacío sin sesión. */
@@ -88,6 +101,37 @@ public class ContextoBarraSuperior {
     public boolean canalConectado() {
         ConexionCanalService servicio = conexionCanalService.getIfAvailable();
         return servicio != null && servicio.modo() == ModoCanal.GMAIL;
+    }
+
+    /** Cantidad de notificaciones sin leer de quien inició sesión; 0 sin sesión o sin servicio (contador de la campana). */
+    @ModelAttribute("notificacionesNoLeidas")
+    public long notificacionesNoLeidas(Principal principal) {
+        NotificacionService servicio = notificacionService.getIfAvailable();
+        if (principal == null || servicio == null) {
+            return 0;
+        }
+        return usuario(principal).map(u -> servicio.contarNoLeidas(u.getId())).orElse(0L);
+    }
+
+    /** Las últimas {@value #MAXIMO_PANEL} notificaciones de quien inició sesión, listas para el panel de la campana. */
+    @ModelAttribute("notificacionesRecientes")
+    public List<NotificacionVista> notificacionesRecientes(Principal principal) {
+        NotificacionService servicio = notificacionService.getIfAvailable();
+        if (principal == null || servicio == null) {
+            return List.of();
+        }
+        return usuario(principal).map(u -> {
+            LocalDateTime ahora = ahora();
+            return servicio.listar(u.getId()).stream()
+                    .limit(MAXIMO_PANEL)
+                    .map(n -> NotificacionVista.de(n, ahora))
+                    .toList();
+        }).orElse(List.of());
+    }
+
+    private LocalDateTime ahora() {
+        Clock clock = reloj.getIfAvailable();
+        return clock == null ? LocalDateTime.now() : LocalDateTime.now(clock);
     }
 
     private Optional<Usuario> usuario(Principal principal) {
