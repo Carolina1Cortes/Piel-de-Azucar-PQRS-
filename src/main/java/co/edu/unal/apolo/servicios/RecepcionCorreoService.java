@@ -13,14 +13,19 @@ import org.springframework.util.StringUtils;
 import co.edu.unal.apolo.dominio.Canal;
 import co.edu.unal.apolo.dominio.Cliente;
 import co.edu.unal.apolo.dominio.DireccionMensaje;
+import co.edu.unal.apolo.dominio.EstadoAutomatizacion;
 import co.edu.unal.apolo.dominio.EstadoPqrs;
 import co.edu.unal.apolo.dominio.Mensaje;
+import co.edu.unal.apolo.dominio.PlantillaRespuesta;
 import co.edu.unal.apolo.dominio.Pqrs;
+import co.edu.unal.apolo.dominio.Prioridad;
+import co.edu.unal.apolo.dominio.TipoAutomatizacion;
 import co.edu.unal.apolo.dominio.TipoConsulta;
 import co.edu.unal.apolo.integracion.AdjuntoEntrante;
 import co.edu.unal.apolo.integracion.CanalMensajeria;
 import co.edu.unal.apolo.persistencia.ClienteRepository;
 import co.edu.unal.apolo.persistencia.MensajeRepository;
+import co.edu.unal.apolo.persistencia.PlantillaRespuestaRepository;
 import co.edu.unal.apolo.persistencia.PqrsRepository;
 import co.edu.unal.apolo.persistencia.TipoConsultaRepository;
 
@@ -42,6 +47,8 @@ public class RecepcionCorreoService {
     private final DiasHabilesService diasHabiles;
     private final ClasificacionService clasificacionService;
     private final AdjuntoService adjuntoService;
+    private final PlantillaRespuestaRepository plantillaRepository;
+    private final NotificacionService notificacionService;
     private final Clock reloj;
     private final CanalMensajeria canal;
 
@@ -52,6 +59,8 @@ public class RecepcionCorreoService {
                                   DiasHabilesService diasHabiles,
                                   ClasificacionService clasificacionService,
                                   AdjuntoService adjuntoService,
+                                  PlantillaRespuestaRepository plantillaRepository,
+                                  NotificacionService notificacionService,
                                   Clock reloj,
                                   CanalMensajeria canal) {
         this.clienteRepository = clienteRepository;
@@ -61,6 +70,8 @@ public class RecepcionCorreoService {
         this.diasHabiles = diasHabiles;
         this.clasificacionService = clasificacionService;
         this.adjuntoService = adjuntoService;
+        this.plantillaRepository = plantillaRepository;
+        this.notificacionService = notificacionService;
         this.reloj = reloj;
         this.canal = canal;
     }
@@ -141,6 +152,8 @@ public class RecepcionCorreoService {
 
         guardarAdjuntos(entrante, adjuntos);
 
+        prepararAutomatizacionYNotificar(pqrs, tipo);
+
         // Acuse de recibo, no respuesta de contenido: se envía también en casos críticos y por clasificar.
         Mensaje confirmacion = new Mensaje();
         confirmacion.setPqrs(pqrs);
@@ -173,6 +186,34 @@ public class RecepcionCorreoService {
                 .toList();
         adjuntoService.validar(archivos, Canal.GMAIL);
         adjuntoService.guardar(entrante, archivos);
+    }
+
+    /**
+     * Automatización supervisada (CU-02-HU-04) y notificaciones (CU-00-HU-04) al recibir el caso:
+     * <ul>
+     *   <li>Si el tipo es {@code AUTOMATICA}, el caso no es crítico y existe una plantilla <b>activa</b> de ese
+     *       tipo exacto, deja el caso con {@code automatizacion_estado = PENDIENTE} y la plantilla propuesta, y
+     *       notifica "automatización pendiente". Nada se envía solo: el operador confirma después.</li>
+     *   <li>Si el caso es crítico, notifica "caso crítico".</li>
+     * </ul>
+     */
+    private void prepararAutomatizacionYNotificar(Pqrs pqrs, TipoConsulta tipo) {
+        boolean critico = pqrs.getPrioridad() == Prioridad.CRITICA;
+        if (critico) {
+            notificacionService.notificarCasoCritico(pqrs);
+            return;
+        }
+        if (tipo.getAutomatizacion() != TipoAutomatizacion.AUTOMATICA) {
+            return;
+        }
+        plantillaRepository.findByTipoConsultaIdAndActivaTrue(tipo.getId()).stream()
+                .min(java.util.Comparator.comparing(PlantillaRespuesta::getId))
+                .ifPresent(plantilla -> {
+                    pqrs.setAutomatizacionEstado(EstadoAutomatizacion.PENDIENTE);
+                    pqrs.setPlantillaPropuesta(plantilla);
+                    pqrsRepository.save(pqrs);
+                    notificacionService.notificarAutomatizacionPendiente(pqrs);
+                });
     }
 
     /** Radicado visible para la persona cliente: PQRS-AAAA-NNNNNN (año de llegada e id con ceros a la izquierda). */
