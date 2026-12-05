@@ -1,17 +1,17 @@
 # Plan de trabajo para Kiro (tablero versionado)
 
-Este archivo es la **fuente de verdad** de qué falta. Kiro lo lee en cada ejecución, toma **una sola tarea** y la entrega en un PR. El estado pasa a `Hecho` dentro del mismo PR, así que solo cambia en `main` cuando una persona lo fusiona.
+Este archivo es la **fuente de verdad** de qué falta. Kiro lo lee en cada ejecución, avanza las tareas pendientes que correspondan y las integra directamente en `main` tras verificar que todo funcione correctamente.
 
 ## Reglas de elección (las aplica Kiro en cada ejecución)
-1. Recorrer la tabla **en orden**. Elegir la primera fila con Estado `Pendiente` y Responsable `Kiro` cuyas dependencias estén todas en `Hecho`.
-2. Si la primera fila pendiente es `Humano` y bloquea a las siguientes, **detenerse** y reportar qué falta.
-3. No empezar si ya existe una rama `feature/M*` abierta o un PR abierto de Kiro: una tarea a la vez.
-4. Estados: `Pendiente` → `En PR` (mientras el PR está abierto) → `Hecho` (lo marca el PR al fusionarse). Una tarea que Kiro no puede terminar sin preguntar queda `Bloqueada` con la pregunta escrita en el PR.
+1. **Recorrido y ejecución continua:** Recorrer la tabla **en orden**. Tomar las filas con Estado `Pendiente` y Responsable `Kiro` cuyas dependencias estén todas en `Hecho`. Kiro puede ejecutar **varias tareas seguidas en una misma sesión** (trabajando tarea por tarea en orden, o agrupando las que no tengan conflictos entre sí) siempre que complete todos los criterios de aceptación de cada una.
+2. **Validación y Merge directo:** Al terminar cada tarea (o bloque de tareas), Kiro debe verificar exhaustivamente que todo lo pedido en el apartado esté bien implementado y ejecutar `./mvnw verify` hasta que todos los tests pasen en verde. Una vez validado, marca la tarea como `Hecho` en este plan y **realiza el merge directamente a `main`** (eliminando la rama temporal si usó una).
+3. **Pausa para visto bueno:** Cada vez que Kiro termine su bloque de trabajo y complete el merge en `main`, **debe detenerse y avisar** qué tareas completó, esperando el visto bueno humano antes de continuar con el siguiente bloque.
+4. **Detención por bloqueo o conflicto:** Si al intentar hacer el merge ocurre un conflicto que no puede resolver de forma segura, si encuentra una fila `Humano` pendiente que bloquea el avance, o si necesita ayuda humana para resolver el merge/bloqueo, **debe detenerse de inmediato**, no forzar cambios y reportar exactamente qué necesita.
 5. **Documentación:** Kiro solo escribe código, pruebas, SQL, plantillas y estilos. **El único documento que se edita es `README.md`** (y este plan, solo para cambiar el estado de la tarea). No crear ni actualizar nada más en `docs/`, ni `ENTREGA_*.md`, ni backlogs, ni diagramas.
 6. **Excepciones a `.kiro/steering/` válidas para este plan** (donde haya choque, manda este archivo): (a) se permite JavaScript propio y mínimo en `static/js/` (sin librerías ni CDN); (b) se permiten íconos SVG en línea; (c) el canal ya no es "único Gmail": ver "Reglas de producto nuevas".
 
 ## Hecho hasta ahora (resumen)
-M1 a M10c: proyecto base, clasificación automática, plantillas con sugerencia en tres vías, adjuntos al responder, `GmailCanal` (SMTP), lector IMAP, módulo de operadores y estadísticas, escalar y delegar, control optimista, hilos de Gmail y visibilidad por rol **solo en el detalle del caso**. El estado exacto está en `README.md`.
+M1 a M14: proyecto base, clasificación automática, plantillas con sugerencia en tres vías, adjuntos al responder, `GmailCanal` (SMTP), lector IMAP, módulo de operadores y estadísticas, escalar y delegar, control optimista, hilos de Gmail, visibilidad por rol en el detalle del caso, logos y canal intercambiable por interfaces (`SIMULADO` ↔ `GMAIL`). El estado exacto está en `README.md`.
 
 ## Tareas
 
