@@ -20,6 +20,8 @@
 
     <nav class="barra-nav">
         <a th:href="@{/}">Bandeja</a>
+        <!-- Enlace al simulador (M18b, CU-01-HU-06): solo en modo simulado (canalConectado=false), visible para Admin y Operador. -->
+        <a th:unless="${canalConectado}" th:href="@{/simulador}">Simular correo</a>
         <a th:if="${esAdmin}" th:href="@{/plantillas}">Plantillas</a>
         <a th:if="${esAdmin}" th:href="@{/operadores}">Operadores</a>
         <a th:if="${esAdmin}" th:href="@{/operadores/estadisticas}">Estadísticas</a>
