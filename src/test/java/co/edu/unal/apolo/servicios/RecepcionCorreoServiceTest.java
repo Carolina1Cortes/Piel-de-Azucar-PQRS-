@@ -3,6 +3,7 @@ package co.edu.unal.apolo.servicios;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,7 @@ import co.edu.unal.apolo.dominio.Mensaje;
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.Prioridad;
 import co.edu.unal.apolo.dominio.TipoConsulta;
+import co.edu.unal.apolo.integracion.AdjuntoEntrante;
 import co.edu.unal.apolo.integracion.CanalMensajeria;
 import co.edu.unal.apolo.persistencia.ClienteRepository;
 import co.edu.unal.apolo.persistencia.MensajeRepository;
@@ -44,6 +46,8 @@ import co.edu.unal.apolo.persistencia.TipoConsultaRepository;
 class RecepcionCorreoServiceTest {
 
     private static final LocalDate HOY = LocalDate.of(2026, 11, 4);
+    private static final byte[] FIRMA_JPG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
+    private static final byte[] FIRMA_PDF = {'%', 'P', 'D', 'F', '-'};
 
     @Mock private ClienteRepository clienteRepository;
     @Mock private TipoConsultaRepository tipoConsultaRepository;
@@ -51,6 +55,7 @@ class RecepcionCorreoServiceTest {
     @Mock private MensajeRepository mensajeRepository;
     @Mock private DiasHabilesService diasHabiles;
     @Mock private ClasificacionService clasificacionService;
+    @Mock private AdjuntoService adjuntoService;
     @Mock private CanalMensajeria canal;
 
     private RecepcionCorreoService servicio;
@@ -59,7 +64,7 @@ class RecepcionCorreoServiceTest {
     void preparar() {
         Clock reloj = Clock.fixed(Instant.parse("2026-11-04T15:00:00Z"), ZoneId.of("UTC"));
         servicio = new RecepcionCorreoService(clienteRepository, tipoConsultaRepository, pqrsRepository,
-                mensajeRepository, diasHabiles, clasificacionService, reloj, canal);
+                mensajeRepository, diasHabiles, clasificacionService, adjuntoService, reloj, canal);
     }
 
     @Test
@@ -233,6 +238,81 @@ class RecepcionCorreoServiceTest {
         Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi envío", "¿Dónde está?", 3L, "   ");
 
         assertThat(pqrs.getIdExterno()).startsWith("simulado-");
+    }
+
+    @Test
+    void conAdjuntosValidosLosGuardaLigadosAlMensajeEntrante() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        List<AdjuntoEntrante> adjuntos = List.of(
+                new AdjuntoEntrante("foto.jpg", FIRMA_JPG),
+                new AdjuntoEntrante("comprobante.pdf", FIRMA_PDF));
+        servicio.recibir("Ana", "ana@example.com", "Mi envío", "Adjunto comprobante", 3L,
+                "<msg-adj@gmail.com>", adjuntos);
+
+        ArgumentCaptor<Mensaje> mensajeCaptor = ArgumentCaptor.forClass(Mensaje.class);
+        verify(mensajeRepository, times(2)).save(mensajeCaptor.capture());
+        Mensaje entrante = mensajeCaptor.getAllValues().get(0);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ArchivoAdjunto>> archivosCaptor = ArgumentCaptor.forClass(List.class);
+        verify(adjuntoService).validar(archivosCaptor.capture(), eq(Canal.GMAIL));
+        verify(adjuntoService).guardar(eq(entrante), any());
+        assertThat(archivosCaptor.getValue()).extracting(ArchivoAdjunto::nombre)
+                .containsExactly("foto.jpg", "comprobante.pdf");
+    }
+
+    @Test
+    void sinAdjuntosNoLlamaAlServicioDeAdjuntos() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        servicio.recibir("Ana", "ana@example.com", "Mi envío", "Sin adjuntos", 3L, null, List.of());
+
+        verifyNoInteractions(adjuntoService);
+    }
+
+    @Test
+    void siUnAdjuntoNoEsDeTipoPermitidoNoGuardaNada() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+        org.mockito.Mockito.doThrow(new ReglaNegocioException("Solo se pueden adjuntar archivos JPG, PNG o PDF"))
+                .when(adjuntoService).validar(any(), eq(Canal.GMAIL));
+
+        List<AdjuntoEntrante> adjuntos = List.of(new AdjuntoEntrante("notas.txt", "texto".getBytes()));
+
+        assertThatThrownBy(() -> servicio.recibir("Ana", "ana@example.com", "Mi envío", "Adjunto raro", 3L,
+                "<msg-txt@gmail.com>", adjuntos))
+                .isInstanceOf(ReglaNegocioException.class);
+        verify(adjuntoService, never()).guardar(any(), any());
+    }
+
+    @Test
+    void siUnAdjuntoSuperaElTamanoNoGuardaNada() {
+        when(tipoConsultaRepository.findById(3L))
+                .thenReturn(Optional.of(tipo(3L, Categoria.ENVIOS_ENTREGAS, Prioridad.MEDIA)));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+        org.mockito.Mockito.doThrow(new ReglaNegocioException("pesa demasiado"))
+                .when(adjuntoService).validar(any(), eq(Canal.GMAIL));
+
+        List<AdjuntoEntrante> adjuntos = List.of(new AdjuntoEntrante("grande.pdf", FIRMA_PDF));
+
+        assertThatThrownBy(() -> servicio.recibir("Ana", "ana@example.com", "Mi envío", "Adjunto grande", 3L,
+                "<msg-grande@gmail.com>", adjuntos))
+                .isInstanceOf(ReglaNegocioException.class);
+        verify(adjuntoService, never()).guardar(any(), any());
     }
 
     @Test
