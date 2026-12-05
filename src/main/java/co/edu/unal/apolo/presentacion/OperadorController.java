@@ -92,7 +92,8 @@ public class OperadorController {
                              RedirectAttributes redireccion) {
         if (!errores.hasErrors()) {
             try {
-                Usuario usuario = operadorService.actualizar(id, formulario.getNombre(), formulario.getRol());
+                Usuario usuario = operadorService.actualizar(id, formulario.getNombre(),
+                        formulario.getRol(), principal.getName());
                 redireccion.addFlashAttribute("mensajeOk", "Usuario \"" + usuario.getNombre() + "\" actualizado.");
                 return "redirect:/operadores";
             } catch (ReglaNegocioException e) {
