@@ -1223,11 +1223,24 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     // ---------- escalar (CU-03-HU-05)
 
+    // M19b: escalar directo es solo de Admin; el Operador recibe una ReglaNegocioException y usa las solicitudes.
     @Test
-    void escalarSinNotaLanzaExcepcion() {
+    void unOperadorNoPuedeEscalarDirectamente() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
         Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
         prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "Nota"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("Solo un Admin puede escalar");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void escalarSinNotaLanzaExcepcion() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
 
         assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "   "))
                 .isInstanceOf(ReglaNegocioException.class)
@@ -1242,9 +1255,10 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     @Test
     void escalarConNotaPasaAEscaladaYRegistraBitacora() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
-        prepararNota(caso, operador);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        admin.setNombre("Paula Admin");
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
 
         Pqrs escalado = servicio.escalarCaso(4L, CORREO_OPERADOR, "  Supera lo que puedo resolver.  ");
 
@@ -1254,15 +1268,15 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         verify(bitacoraRepository).save(captor.capture());
         assertThat(captor.getValue().getAccion()).isEqualTo(TipoAccion.ESCALADA);
         assertThat(captor.getValue().getNotasInternas()).isEqualTo("Supera lo que puedo resolver.");
-        assertThat(captor.getValue().getUsuario()).isSameAs(operador);
+        assertThat(captor.getValue().getUsuario()).isSameAs(admin);
         assertThat(captor.getValue().getPqrs()).isSameAs(caso);
     }
 
     @Test
     void rechazaEscalarUnCasoResuelto() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs resuelta = pqrs(3L, Prioridad.MEDIA, EstadoPqrs.RESUELTA, operador);
-        prepararNota(resuelta, operador);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs resuelta = pqrs(3L, Prioridad.MEDIA, EstadoPqrs.RESUELTA, admin);
+        prepararNota(resuelta, admin);
 
         assertThatThrownBy(() -> servicio.escalarCaso(3L, CORREO_OPERADOR, "Nota"))
                 .isInstanceOf(ReglaNegocioException.class)
@@ -1272,26 +1286,13 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     @Test
     void rechazaEscalarUnCasoSinResponsable() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
         Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.PENDIENTE, null);
-        prepararNota(caso, operador);
+        prepararNota(caso, admin);
 
         assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "Nota"))
                 .isInstanceOf(ReglaNegocioException.class)
                 .hasMessage("Toma el caso antes de escalarlo");
-        verify(bitacoraRepository, never()).save(any());
-    }
-
-    @Test
-    void unOperadorNoPuedeEscalarUnCasoDeOtraPersona() {
-        Usuario otro = usuario(5L, Rol.OPERADOR, false);
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, otro);
-        prepararNota(caso, operador);
-
-        assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "Nota"))
-                .isInstanceOf(ReglaNegocioException.class)
-                .hasMessage("El caso lo atiende otra persona");
         verify(bitacoraRepository, never()).save(any());
     }
 
@@ -1311,8 +1312,8 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
     }
 
     @Test
-    void unOperadorBloqueadoNoPuedeEscalar() {
-        Usuario bloqueado = usuario(3L, Rol.OPERADOR, true);
+    void unAdminBloqueadoNoPuedeEscalar() {
+        Usuario bloqueado = usuario(3L, Rol.ADMIN, true);
         Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, bloqueado);
         prepararNota(caso, bloqueado);
 
@@ -1324,13 +1325,27 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     // ---------- delegar (CU-03-HU-06)
 
+    // M19b: delegar directo es solo de Admin; el Operador recibe una ReglaNegocioException y usa las solicitudes.
     @Test
-    void delegarCambiaElResponsableYRegistraBitacora() {
+    void unOperadorNoPuedeDelegarDirectamente() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Usuario destino = usuario(5L, Rol.OPERADOR, false);
-        destino.setNombre("Operador Cinco");
         Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
         prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 5L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("Solo un Admin puede delegar");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void delegarCambiaElResponsableYRegistraBitacora() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        admin.setNombre("Paula Admin");
+        Usuario destino = usuario(5L, Rol.OPERADOR, false);
+        destino.setNombre("Operador Cinco");
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
 
         Pqrs delegado = servicio.delegarCaso(4L, CORREO_OPERADOR, 5L);
@@ -1342,15 +1357,15 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         verify(bitacoraRepository).save(captor.capture());
         assertThat(captor.getValue().getAccion()).isEqualTo(TipoAccion.DELEGADA);
         assertThat(captor.getValue().getMotivo()).contains("Operador Cinco");
-        assertThat(captor.getValue().getUsuario()).isSameAs(operador);
+        assertThat(captor.getValue().getUsuario()).isSameAs(admin);
     }
 
     @Test
     void rechazaDelegarAUnOperadorBloqueado() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
         Usuario destino = usuario(5L, Rol.OPERADOR, true);
-        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
-        prepararNota(caso, operador);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
 
         assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 5L))
@@ -1363,9 +1378,9 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     @Test
     void rechazaDelegarAUnOperadorInexistente() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
-        prepararNota(caso, operador);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
         when(usuarioRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 99L))
@@ -1376,9 +1391,9 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     @Test
     void rechazaDelegarUnCasoResuelto() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs resuelta = pqrs(3L, Prioridad.MEDIA, EstadoPqrs.RESUELTA, operador);
-        prepararNota(resuelta, operador);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs resuelta = pqrs(3L, Prioridad.MEDIA, EstadoPqrs.RESUELTA, admin);
+        prepararNota(resuelta, admin);
 
         assertThatThrownBy(() -> servicio.delegarCaso(3L, CORREO_OPERADOR, 5L))
                 .isInstanceOf(ReglaNegocioException.class)
@@ -1446,9 +1461,9 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     @Test
     void escalarNotificaElCasoEscalado() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
-        prepararNota(caso, operador);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
 
         servicio.escalarCaso(4L, CORREO_OPERADOR, "Supera lo que puedo resolver.");
 
@@ -1457,11 +1472,11 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
     @Test
     void delegarNotificaAlOperadorQueRecibeElCaso() {
-        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
         Usuario destino = usuario(5L, Rol.OPERADOR, false);
         destino.setNombre("Operador Cinco");
-        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
-        prepararNota(caso, operador);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
 
         servicio.delegarCaso(4L, CORREO_OPERADOR, 5L);

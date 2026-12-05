@@ -11,7 +11,10 @@ public enum TipoNotificacion {
     CASO_ESCALADO("Caso escalado"),
     CASO_DELEGADO("Caso delegado"),
     PLAZO_PROXIMO("Plazo próximo"),
-    CASO_VENCIDO("Caso vencido");
+    CASO_VENCIDO("Caso vencido"),
+    SOLICITUD_ESCALAMIENTO("Solicitud de escalamiento"),
+    SOLICITUD_DELEGACION("Solicitud de delegación"),
+    SOLICITUD_RESUELTA("Solicitud resuelta");
 
     private final String etiqueta;
 
