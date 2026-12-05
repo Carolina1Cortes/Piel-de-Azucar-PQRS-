@@ -30,7 +30,7 @@ Por defecto la aplicación funciona **sin Gmail y sin servicios externos**: usa 
 - **Control optimista de concurrencia** (CU-03-HU-07): `Pqrs` lleva una columna `version` (`@Version`). Si dos operadores toman o modifican el mismo caso a la vez, el segundo recibe un mensaje claro en vez de pisar el cambio del primero.
 - **Módulo de operadores** (`/operadores`, CU-06-HU-01 y HU-02, solo Admin): lista los usuarios con su rol y estado y permite crear (nombre, correo único, rol y contraseña inicial definida por el Admin y guardada con BCrypt), editar nombre y rol, bloquear y desbloquear. No se borran usuarios porque la bitácora los referencia. No se puede bloquear a sí mismo ni al último Admin activo; el bloqueo queda en la bitácora (`OPERADOR_BLOQUEADO`). Un Operador que entre recibe un error 403.
 - **Estadísticas por operador** (`/operadores/estadisticas`, CU-06-HU-03, solo Admin): se abre desde `/operadores` y tiene filtro de fechas (por defecto, los últimos 30 días). Muestra por operador los casos tomados, las respuestas enviadas, los casos resueltos, en curso, vencidos, los casos críticos atendidos y los días promedio entre la llegada y la resolución, con una fila de totales del equipo. No muestra datos personales de las personas cliente.
-- **Canal real por Gmail** (CU-02-HU-03 y CU-01-HU-03): `GmailCanal` responde a la persona cliente por SMTP y un lector IMAP programado puede crear PQRS a partir de correos entrantes. Ambos son opcionales y están apagados por defecto; se activan por configuración. Las respuestas se envían en el mismo hilo del correo del cliente (`In-Reply-To`/`References`). Ver [Configuración de Gmail](#configuración-de-gmail).
+- **Canal intercambiable simulado ↔ Gmail** (CU-01-HU-04, CU-02-HU-03 y CU-01-HU-03): la salida (`CanalMensajeria`) y la entrada (`LectorCorreo`) son puertos con una implementación simulada y una real; una sola condición (`GmailConfigurado`) activa exactamente una de cada par según haya o no credenciales de Gmail. En modo Gmail, `GmailCanal` responde por SMTP (en el mismo hilo del correo, `In-Reply-To`/`References`) y `LectorCorreoGmail` recibe por IMAP con las mismas credenciales. En modo simulado, el simulador recorre el mismo camino que Gmail a través de una bandeja en memoria. Ver [Configuración de Gmail](#configuración-de-gmail).
 
 ## Cómo funciona el flujo de atención
 
@@ -164,9 +164,12 @@ La aplicación utiliza el puerto `8080` de forma predeterminada. Las fechas y ho
 
 ### Canal de mensajería: simulado por defecto, real con Gmail
 
-Por defecto la aplicación **no envía correos reales**: el canal de mensajería es `CanalSimulado`, un mock que deja cada envío en el log, y la entrada de correos se hace por el simulador (`/simulador`). Esto permite ejecutar y probar todo sin conexión ni credenciales.
+La aplicación corre en uno de dos **modos** según las credenciales de Gmail, sin que el resto del código sepa cuál está activo (solo habla con los puertos `CanalMensajeria` y `LectorCorreo`):
 
-La integración real con Gmail ya está implementada y es **opcional**: si se configura la cuenta, `GmailCanal` responde a las personas cliente por SMTP y, si además se activa el lector, un proceso IMAP programado crea PQRS a partir de los correos entrantes. El procedimiento de activación con variables de entorno está en [Configuración de Gmail](#configuración-de-gmail).
+- **Modo simulado** (por defecto, sin credenciales): no envía correos reales. La salida es `CanalSimulado` (deja cada envío en el log) y la entrada es `LectorCorreoSimulado`, que lee de una bandeja en memoria (`BuzonSimulado`). El simulador (`/simulador`) deposita el correo en esa bandeja y lo procesa por el mismo camino que Gmail. Todo funciona sin conexión.
+- **Modo Gmail** (con usuario y clave de aplicación): la salida es `GmailCanal` (SMTP) y la entrada es `LectorCorreoGmail` (IMAP). El lector real se enciende con las **mismas** credenciales del envío; no hay un interruptor aparte. En este modo el simulador no está disponible (redirige a la bandeja con un aviso), porque los correos llegan de verdad por IMAP.
+
+Cambiar de modo es pegar o borrar las dos credenciales y reiniciar; ver [Cambiar entre simulado y Gmail](#cambiar-entre-simulado-y-gmail) y [Configuración de Gmail](#configuración-de-gmail).
 
 ### Consola H2
 
@@ -216,7 +219,7 @@ La suite contempla distintos niveles de prueba:
 | Integración | Autenticación, seguridad y flujos completos de atención. |
 | Aplicación | Verificación de que el contexto de Spring Boot inicia correctamente. |
 
-Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `EntradaSimuladaServiceTest`, `AdjuntoServiceTest`, `RespuestaSugeridaServiceTest`, `ClasificacionServiceTest`, `RepositoriosTest`, `InicioControllerTest`, `CasoControllerTest`, `SimuladorControllerTest`, `PlantillaServiceTest`, `PlantillaControllerTest`, `PlantillaAdjuntoControllerTest`, `SeguridadIntegracionTest`, `FlujoCasoCriticoIntegracionTest` y `ApoloApplicationTests`.
+Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `EntradaSimuladaServiceTest`, `RecepcionProgramadaServiceTest`, `ConexionCanalServiceTest`, `AdjuntoServiceTest`, `RespuestaSugeridaServiceTest`, `ClasificacionServiceTest`, `SeleccionCanalTest`, `BuzonSimuladoTest`, `LectorCorreoSimuladoTest`, `RepositoriosTest`, `InicioControllerTest`, `CasoControllerTest`, `SimuladorControllerTest`, `PlantillaServiceTest`, `PlantillaControllerTest`, `PlantillaAdjuntoControllerTest`, `SeguridadIntegracionTest`, `FlujoCasoCriticoIntegracionTest` y `ApoloApplicationTests`.
 
 ## Datos de referencia y fuentes
 
@@ -247,7 +250,8 @@ Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `En
 | Administración de plantillas de respuesta (solo Líder de Servicio) | Implementada (CU-05-HU-01) |
 | Sugerencia de plantillas por tipo, categoría y palabras clave del correo | Implementada (M7, M7b) |
 | Envío real mediante Gmail (`GmailCanal`, SMTP) | Implementada (M5), opcional por configuración |
-| Lector de entrada por Gmail (IMAP, programado) | Implementada (M6, M6b), apagado por defecto |
+| Lector de entrada por Gmail (IMAP, programado) | Implementada (M6, M6b, M14); se activa con las mismas credenciales de Gmail |
+| Canal intercambiable por interfaces (simulado ↔ Gmail) | Implementada (M14): un bean por puerto según las credenciales; el simulador recorre el mismo camino que Gmail |
 | Respuestas en el mismo hilo del correo del cliente | Implementada (M10c) |
 | Escalar y delegar casos desde la interfaz | Implementada (M9) |
 | Resolver casos desde la interfaz (categoría y nota interna obligatorias) | Implementada (E5-13) |
@@ -261,7 +265,7 @@ Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `En
 ### Limitaciones conocidas
 
 - **Palabras clave de clasificación:** `ClasificacionService` clasifica por la columna `tipo_consulta.palabras_clave` (sin tildes ni mayúsculas, coincidencia por inicio de palabra) y deja el caso en "Por clasificar manualmente" si nada coincide. Las palabras clave de `data.sql` son provisionales y deben validarse con la dueña del negocio.
-- **Gmail apagado por defecto:** sin credenciales se usa `CanalSimulado` y no se envían correos reales; el lector IMAP además está apagado (`apolo.gmail.lector.activo=false`). Ver [Configuración de Gmail](#configuración-de-gmail).
+- **Gmail apagado por defecto:** sin credenciales la aplicación corre en modo simulado (`CanalSimulado` y `LectorCorreoSimulado`) y no se conecta a internet; con el usuario y la clave de aplicación pasa a modo Gmail (SMTP e IMAP) y el lector real se activa con esas mismas credenciales. Ver [Configuración de Gmail](#configuración-de-gmail).
 - **Plantillas semilla:** `data.sql` ya no revierte las ediciones ni inactivaciones de las plantillas semilla (ids 1 a 4) al reiniciar (M3); una base nueva sigue cargando las cuatro.
 - **Visibilidad de la bandeja:** un Operador no puede abrir el detalle de un caso ajeno (recibe 404) y el Admin ve todo, pero el **filtro de la bandeja por rol** quedó implementado en el servicio y aún no está conectado a la pantalla de inicio, así que la bandeja todavía lista todos los casos para cualquier usuario autenticado. Es trabajo pendiente y la regla debe validarse con el equipo.
 
@@ -272,6 +276,15 @@ Las funcionalidades pendientes se encuentran identificadas en el backlog del pro
 ## Configuración de Gmail
 
 La integración con Gmail es **opcional y está apagada por defecto**. Sin credenciales, la aplicación arranca y funciona con el canal simulado (`CanalSimulado`) y no se conecta a ningún servicio externo. Gmail se activa solo cuando se configura la cuenta.
+
+### Cambiar entre simulado y Gmail
+
+El modo lo deciden **dos** propiedades: `apolo.gmail.usuario` y `apolo.gmail.clave-aplicacion`.
+
+- **Con las dos llenas → modo Gmail:** `GmailCanal` responde por SMTP y `LectorCorreoGmail` recibe por IMAP. El simulador queda deshabilitado (redirige a la bandeja con "El simulador solo está disponible en modo simulado").
+- **Con cualquiera vacía → modo simulado:** `CanalSimulado` registra los envíos en el log y el simulador (`/simulador`) alimenta la bandeja en memoria (`BuzonSimulado`), que `LectorCorreoSimulado` procesa por el mismo camino que Gmail.
+
+Para pasar de un modo al otro basta con **pegar o borrar** esas dos propiedades (o las variables de entorno `APOLO_GMAIL_USUARIO` / `APOLO_GMAIL_CLAVE_APLICACION`) y reiniciar. En `application.properties` quedan comentadas para que el valor por defecto sea vacío y nunca se versionen credenciales; descoméntalas (mejor en `application-local.properties`, ignorado por Git) para activar Gmail. El resto del código no cambia: solo habla con los puertos `CanalMensajeria` y `LectorCorreo`.
 
 ### Credenciales por variables de entorno
 
@@ -290,26 +303,18 @@ Los valores por defecto en `application.properties` quedan **vacíos** y los log
 
 ### Envío de respuestas (SMTP)
 
-`GmailCanal` se activa automáticamente cuando `apolo.gmail.usuario` **no está vacío**; si está vacío, se usa `CanalSimulado`. Nunca hay dos canales activos a la vez.
+`GmailCanal` se activa cuando `apolo.gmail.usuario` **y** `apolo.gmail.clave-aplicacion` traen texto (modo Gmail); si falta cualquiera de las dos, se usa `CanalSimulado` (modo simulado). Nunca hay dos canales activos a la vez.
 
 - Envía asunto, cuerpo y adjuntos (JPG, PNG o PDF cuya suma no supere `apolo.adjuntos.tamano-maximo.gmail`, 10 MB por defecto; el resto se ignora y se registra).
 - Servidor SMTP `smtp.gmail.com:587` con STARTTLS (`spring.mail.host`/`spring.mail.port`).
 - Las respuestas se envían con las cabeceras `In-Reply-To` y `References` tomadas del correo entrante, para que lleguen al **mismo hilo** de la persona cliente. En los casos creados por el simulador no hay hilo, así que esas cabeceras se omiten.
 
-Con solo configurar las credenciales, el envío real por Gmail queda activo (el lector de entrada sigue aparte, abajo).
-
 ### Lector de entrada (IMAP)
 
-El lector IMAP está **apagado por defecto** (`apolo.gmail.lector.activo=false`): con `false`, el proceso programado no se activa y la aplicación no se conecta a Gmail. Para encenderlo:
-
-```bash
-export APOLO_GMAIL_LECTOR_ACTIVO=true
-```
-
-o `apolo.gmail.lector.activo=true` en `application-local.properties`. Cuando está activo:
+En modo Gmail el lector real (`LectorCorreoGmail`) se activa con las **mismas** credenciales del envío; no hay un interruptor aparte. Una tarea programada (`RecepcionProgramadaService`, siempre activa) lee del puerto `LectorCorreo`: en modo Gmail del IMAP real y en modo simulado de la bandeja en memoria, así que el procesamiento es idéntico en los dos modos. En modo Gmail:
 
 - Lee los correos **no leídos** de `imap.gmail.com:993` sobre SSL, carpeta `INBOX` (`apolo.gmail.lector.host`, `...puerto`, `...carpeta`).
-- Revisa la bandeja cada `apolo.gmail.lector.intervalo-ms` milisegundos (60000 por defecto).
+- Revisa la bandeja cada `apolo.gmail.lector.intervalo-ms` milisegundos (60000 por defecto; el intervalo aplica también al modo simulado).
 - Evita duplicados por el Message-ID del correo, guardado en `pqrs.id_externo` (UNIQUE).
 - Recorta los cuerpos de más de 4000 caracteres (límite de `mensaje.cuerpo`) y deja constancia.
 - Ignora los remitentes automáticos (acuses, boletines, `no-reply`/`noreply`, `MAILER-DAEMON`, la propia cuenta configurada) y los marca como leídos sin crear PQRS.
@@ -321,10 +326,9 @@ Para referencia (definidas en `src/main/resources/application.properties`):
 
 | Propiedad | Para qué | Por defecto |
 |---|---|---|
-| `apolo.gmail.usuario` | Cuenta de Gmail (activa `GmailCanal` si no está vacía) | vacío |
-| `apolo.gmail.clave-aplicacion` | Contraseña de aplicación de Gmail | vacío |
-| `apolo.gmail.lector.activo` | Enciende o apaga el lector IMAP | `false` |
-| `apolo.gmail.lector.intervalo-ms` | Intervalo entre lecturas de la bandeja | `60000` |
+| `apolo.gmail.usuario` | Cuenta de Gmail; con la clave activa el modo Gmail (SMTP + IMAP) | vacío |
+| `apolo.gmail.clave-aplicacion` | Contraseña de aplicación de Gmail; con el usuario activa el modo Gmail | vacío |
+| `apolo.gmail.lector.intervalo-ms` | Intervalo entre lecturas de la bandeja (ambos modos) | `60000` |
 | `apolo.gmail.lector.host` | Servidor IMAP | `imap.gmail.com` |
 | `apolo.gmail.lector.puerto` | Puerto IMAP (SSL) | `993` |
 | `apolo.gmail.lector.carpeta` | Carpeta a leer | `INBOX` |

@@ -24,13 +24,13 @@ import co.edu.unal.apolo.integracion.LectorCorreo;
 import co.edu.unal.apolo.persistencia.PqrsRepository;
 
 /**
- * Pruebas de {@link RecepcionImapService} con Mockito (sin Spring). Mockean el puerto {@link LectorCorreo}, el
- * servicio de recepcion de M4 y el repositorio, para comprobar la dedup por Message-ID, el recorte del cuerpo,
- * el paso del Message-ID real como id_externo, la confirmacion de lectura tras el exito y el filtro de
- * remitentes automaticos. Ninguna abre una conexion real.
+ * Pruebas de {@link RecepcionProgramadaService} con Mockito (sin Spring). Mockean el puerto {@link LectorCorreo}
+ * (indistinto del modo: real o simulado), el servicio de recepción de M4 y el repositorio, para comprobar la
+ * dedup por Message-ID, el recorte del cuerpo, el paso del Message-ID como id_externo, la confirmación de lectura
+ * tras el éxito y el filtro de remitentes automáticos. Ninguna abre una conexión real.
  */
 @ExtendWith(MockitoExtension.class)
-class RecepcionImapServiceTest {
+class RecepcionProgramadaServiceTest {
 
     private static final String CUENTA_GMAIL = "buzon@gmail.com";
 
@@ -43,14 +43,14 @@ class RecepcionImapServiceTest {
     @Mock
     private PqrsRepository pqrsRepository;
 
-    private RecepcionImapService recepcionImapService;
+    private RecepcionProgramadaService recepcionProgramadaService;
 
     private Pqrs pqrs;
 
     @BeforeEach
     void preparar() {
-        recepcionImapService = new RecepcionImapService(lectorCorreo, recepcionCorreoService, pqrsRepository,
-                CUENTA_GMAIL);
+        recepcionProgramadaService = new RecepcionProgramadaService(lectorCorreo, recepcionCorreoService,
+                pqrsRepository, CUENTA_GMAIL);
         pqrs = new Pqrs();
         pqrs.setId(1000L);
         pqrs.setIdExterno("<msg-1@gmail.com>");
@@ -70,7 +70,7 @@ class RecepcionImapServiceTest {
         when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
                 anyString())).thenReturn(pqrs);
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verify(recepcionCorreoService).recibir("Ana", "ana@correo.com", "Mi pedido no llego",
                 "Hola, mi pedido no ha llegado.", null, "<msg-1@gmail.com>");
@@ -86,7 +86,7 @@ class RecepcionImapServiceTest {
         when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
                 anyString())).thenReturn(pqrs);
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verify(lectorCorreo).confirmarProcesado(correo);
     }
@@ -100,7 +100,7 @@ class RecepcionImapServiceTest {
         when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
                 anyString())).thenThrow(new RuntimeException("fallo al crear la PQRS"));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verify(lectorCorreo, never()).confirmarProcesado(any(CorreoEntrante.class));
     }
@@ -112,7 +112,7 @@ class RecepcionImapServiceTest {
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
         when(pqrsRepository.existsByIdExterno("<msg-dup@gmail.com>")).thenReturn(true);
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verify(recepcionCorreoService, never()).recibir(anyString(), anyString(), anyString(), anyString(),
                 any(), anyString());
@@ -130,7 +130,7 @@ class RecepcionImapServiceTest {
         when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
                 anyString())).thenReturn(pqrs);
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         ArgumentCaptor<String> cuerpoCaptor = ArgumentCaptor.forClass(String.class);
         verify(recepcionCorreoService).recibir(anyString(), anyString(), anyString(), cuerpoCaptor.capture(),
@@ -148,7 +148,7 @@ class RecepcionImapServiceTest {
         when(recepcionCorreoService.recibir(anyString(), anyString(), anyString(), anyString(), isNull(),
                 anyString())).thenReturn(pqrs);
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verify(recepcionCorreoService).recibir(anyString(), anyString(), anyString(), eq(cuerpoCorto), isNull(),
                 anyString());
@@ -164,7 +164,7 @@ class RecepcionImapServiceTest {
                 anyString()))
                 .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq_pqrs_id_externo"));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verify(lectorCorreo).confirmarProcesado(correo);
     }
@@ -173,7 +173,7 @@ class RecepcionImapServiceTest {
     void sinCorreosNoHaceNada() {
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of());
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verify(recepcionCorreoService, never()).recibir(anyString(), anyString(), anyString(), anyString(),
                 anyLong(), anyString());
@@ -186,7 +186,7 @@ class RecepcionImapServiceTest {
                 "Asunto", "Cuerpo", "auto-replied", null);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verificarOmitidoComoAutomatico(correo);
     }
@@ -212,7 +212,7 @@ class RecepcionImapServiceTest {
                 "mailer-daemon@googlemail.com", "Returned mail", "No se pudo entregar", null, null);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verificarOmitidoComoAutomatico(correo);
     }
@@ -223,7 +223,7 @@ class RecepcionImapServiceTest {
                 "no-reply@tienda.com", "Tu pedido", "Gracias por tu compra", null, null);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verificarOmitidoComoAutomatico(correo);
     }
@@ -234,7 +234,7 @@ class RecepcionImapServiceTest {
                 "noreply@tienda.com", "Tu pedido", "Gracias por tu compra", null, null);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verificarOmitidoComoAutomatico(correo);
     }
@@ -245,7 +245,7 @@ class RecepcionImapServiceTest {
                 "  Buzon@Gmail.com ", "Reenvio", "Copia a mi mismo", null, null);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verificarOmitidoComoAutomatico(correo);
     }
@@ -255,7 +255,7 @@ class RecepcionImapServiceTest {
                 "boletin@correo.com", "Novedades", "Cuerpo", null, precedence);
         when(lectorCorreo.leerNoVistos()).thenReturn(List.of(correo));
 
-        recepcionImapService.procesarCorreosNuevos();
+        recepcionProgramadaService.procesarCorreosNuevos();
 
         verificarOmitidoComoAutomatico(correo);
     }

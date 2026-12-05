@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -20,6 +21,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import co.edu.unal.apolo.dominio.Pqrs;
+import co.edu.unal.apolo.integracion.ModoCanal;
+import co.edu.unal.apolo.servicios.ConexionCanalService;
 import co.edu.unal.apolo.servicios.EntradaSimuladaService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 
@@ -33,6 +36,14 @@ class SimuladorControllerTest {
     @MockBean
     private EntradaSimuladaService entradaSimuladaService;
 
+    @MockBean
+    private ConexionCanalService conexionCanalService;
+
+    @BeforeEach
+    void modoSimuladoPorDefecto() {
+        when(conexionCanalService.modo()).thenReturn(ModoCanal.SIMULADO);
+    }
+
     @Test
     void muestraElFormularioConLosTiposDeConsulta() throws Exception {
         mockMvc.perform(get("/simulador"))
@@ -45,15 +56,14 @@ class SimuladorControllerTest {
     void unCorreoValidoCreaElCasoYLlevaAlDetalle() throws Exception {
         Pqrs creada = new Pqrs();
         creada.setId(1000L);
-        when(entradaSimuladaService.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola", 7L))
+        when(entradaSimuladaService.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola"))
                 .thenReturn(creada);
 
         mockMvc.perform(post("/simulador").with(csrf())
                         .param("nombre", "Ana Torres")
                         .param("correo", "ana@example.com")
                         .param("asunto", "Mi pedido")
-                        .param("cuerpo", "Hola")
-                        .param("tipoConsultaId", "7"))
+                        .param("cuerpo", "Hola"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/pqrs/1000"));
     }
@@ -69,15 +79,36 @@ class SimuladorControllerTest {
                 .andExpect(view().name("simulador"))
                 .andExpect(model().attributeHasFieldErrors("formulario", "correo", "asunto"));
 
-        verify(entradaSimuladaService, never()).registrarCorreoEntrante(any(), any(), any(), any(), any());
+        verify(entradaSimuladaService, never()).registrarCorreoEntrante(any(), any(), any(), any());
     }
 
     @Test
-    void unCorreoSinTipoIgualCreaElCasoYLlevaAlDetalle() throws Exception {
-        Pqrs creada = new Pqrs();
-        creada.setId(2000L);
-        when(entradaSimuladaService.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola", null))
-                .thenReturn(creada);
+    void siElServicioRechazaElCorreoSeMuestraElErrorEnElFormulario() throws Exception {
+        when(entradaSimuladaService.registrarCorreoEntrante(any(), any(), any(), any()))
+                .thenThrow(new ReglaNegocioException("No se pudo registrar el correo simulado"));
+
+        mockMvc.perform(post("/simulador").with(csrf())
+                        .param("nombre", "Ana Torres")
+                        .param("correo", "ana@example.com")
+                        .param("asunto", "Mi pedido")
+                        .param("cuerpo", "Hola"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("simulador"))
+                .andExpect(model().attributeHasErrors("formulario"));
+    }
+
+    @Test
+    void enModoGmailElFormularioRedirigeALaBandeja() throws Exception {
+        when(conexionCanalService.modo()).thenReturn(ModoCanal.GMAIL);
+
+        mockMvc.perform(get("/simulador"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/"));
+    }
+
+    @Test
+    void enModoGmailElEnvioRedirigeALaBandejaYNoRegistraNada() throws Exception {
+        when(conexionCanalService.modo()).thenReturn(ModoCanal.GMAIL);
 
         mockMvc.perform(post("/simulador").with(csrf())
                         .param("nombre", "Ana Torres")
@@ -85,22 +116,8 @@ class SimuladorControllerTest {
                         .param("asunto", "Mi pedido")
                         .param("cuerpo", "Hola"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/pqrs/2000"));
-    }
+                .andExpect(redirectedUrl("/"));
 
-    @Test
-    void siElServicioRechazaElCorreoSeMuestraElErrorEnElFormulario() throws Exception {
-        when(entradaSimuladaService.registrarCorreoEntrante(any(), any(), any(), any(), any()))
-                .thenThrow(new ReglaNegocioException("Debe elegir un tipo de consulta"));
-
-        mockMvc.perform(post("/simulador").with(csrf())
-                        .param("nombre", "Ana Torres")
-                        .param("correo", "ana@example.com")
-                        .param("asunto", "Mi pedido")
-                        .param("cuerpo", "Hola")
-                        .param("tipoConsultaId", "7"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("simulador"))
-                .andExpect(model().attributeHasErrors("formulario"));
+        verify(entradaSimuladaService, never()).registrarCorreoEntrante(any(), any(), any(), any());
     }
 }

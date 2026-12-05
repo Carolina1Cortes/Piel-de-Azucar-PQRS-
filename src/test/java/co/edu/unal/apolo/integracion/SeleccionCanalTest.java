@@ -15,17 +15,19 @@ import org.springframework.util.unit.DataSize;
 import co.edu.unal.apolo.configuracion.AdjuntosPropiedades;
 
 /**
- * Prueba de selección de beans del puerto {@link CanalMensajeria} sin levantar la aplicación completa.
- * Mecanismo: con {@code @Conditional} las condiciones solo se evalúan cuando los beans se registran
- * vía {@code @Configuration}/{@code @Bean} o {@code @ComponentScan}, nunca con {@code withBean}. Por eso se importa
- * una {@link ConfiguracionCanales} que importa CanalSimulado y GmailCanal (así se evalúan sus condiciones);
- * los colaboradores de GmailCanal (JavaMailSender, AlmacenArchivos, AdjuntosPropiedades) se aportan como beans
- * de prueba (mocks o instancias) para que el contexto arranque sin salir a la red.
+ * Prueba de selección de beans de los dos puertos ({@link CanalMensajeria} y {@link LectorCorreo}) sin levantar
+ * la aplicación completa (M14). Mecanismo: con {@code @Conditional} las condiciones solo se evalúan cuando los
+ * beans se registran vía {@code @Configuration}/{@code @Bean} o {@code @ComponentScan}, nunca con {@code withBean}.
+ * Por eso se importa una {@link ConfiguracionCanales} que importa las cuatro implementaciones (así se evalúan sus
+ * condiciones) y el {@link BuzonSimulado}; los colaboradores de {@link GmailCanal} (JavaMailSender,
+ * AlmacenArchivos, AdjuntosPropiedades) se aportan como beans de prueba (mocks o instancias) para que el contexto
+ * arranque sin salir a la red.
  * <p>
- * Cubre las cuatro filas del interruptor (todas con un único bean de {@link CanalMensajeria}): usuario ausente,
- * vacío o solo con espacios => solo {@link CanalSimulado}; usuario no vacío => solo {@link GmailCanal}. Como
- * {@link CanalSimulado} usa {@link UsuarioGmailNoConfigurado} (el negado exacto de {@link UsuarioGmailConfigurado}),
- * en la cuarta fila sí se apaga y no coexiste con {@link GmailCanal}.
+ * Cubre las cuatro combinaciones de credenciales, todas con <b>exactamente un bean de cada puerto</b>: credenciales
+ * vacías, solo usuario y solo clave activan el modo simulado ({@link CanalSimulado} + {@link LectorCorreoSimulado});
+ * solo cuando el usuario y la clave de aplicación traen texto se activa el modo Gmail ({@link GmailCanal} +
+ * {@link LectorCorreoGmail}). Como los beans simulados usan {@link GmailNoConfigurado} (el negado exacto de
+ * {@link GmailConfigurado}), en el cuarto caso sí se apagan y no coexisten con los reales.
  */
 class SeleccionCanalTest {
 
@@ -33,47 +35,64 @@ class SeleccionCanalTest {
             .withUserConfiguration(ConfiguracionCanales.class);
 
     @Test
-    void sinUsuarioDeGmailSoloQuedaElCanalSimulado() {
+    void sinCredencialesSoloQuedanLosBeansSimulados() {
         runner.run(contexto -> {
             assertThat(contexto).hasSingleBean(CanalMensajeria.class);
             assertThat(contexto).hasSingleBean(CanalSimulado.class);
             assertThat(contexto).doesNotHaveBean(GmailCanal.class);
+            assertThat(contexto).hasSingleBean(LectorCorreo.class);
+            assertThat(contexto).hasSingleBean(LectorCorreoSimulado.class);
+            assertThat(contexto).doesNotHaveBean(LectorCorreoGmail.class);
         });
     }
 
     @Test
-    void conUsuarioDeGmailVacioSoloQuedaElCanalSimulado() {
-        runner.withPropertyValues("apolo.gmail.usuario=").run(contexto -> {
-            assertThat(contexto).hasSingleBean(CanalMensajeria.class);
-            assertThat(contexto).hasSingleBean(CanalSimulado.class);
-            assertThat(contexto).doesNotHaveBean(GmailCanal.class);
-        });
+    void conSoloUsuarioSinClaveSoloQuedanLosBeansSimulados() {
+        runner.withPropertyValues("apolo.gmail.usuario=prueba@correo.com", "apolo.gmail.clave-aplicacion=")
+                .run(contexto -> {
+                    assertThat(contexto).hasSingleBean(CanalMensajeria.class);
+                    assertThat(contexto).hasSingleBean(CanalSimulado.class);
+                    assertThat(contexto).doesNotHaveBean(GmailCanal.class);
+                    assertThat(contexto).hasSingleBean(LectorCorreo.class);
+                    assertThat(contexto).hasSingleBean(LectorCorreoSimulado.class);
+                    assertThat(contexto).doesNotHaveBean(LectorCorreoGmail.class);
+                });
     }
 
     @Test
-    void conUsuarioDeGmailEnBlancoSoloQuedaElCanalSimulado() {
-        runner.withPropertyValues("apolo.gmail.usuario=   ").run(contexto -> {
-            assertThat(contexto).hasSingleBean(CanalMensajeria.class);
-            assertThat(contexto).hasSingleBean(CanalSimulado.class);
-            assertThat(contexto).doesNotHaveBean(GmailCanal.class);
-        });
+    void conSoloClaveSinUsuarioSoloQuedanLosBeansSimulados() {
+        runner.withPropertyValues("apolo.gmail.usuario=", "apolo.gmail.clave-aplicacion=una-clave")
+                .run(contexto -> {
+                    assertThat(contexto).hasSingleBean(CanalMensajeria.class);
+                    assertThat(contexto).hasSingleBean(CanalSimulado.class);
+                    assertThat(contexto).doesNotHaveBean(GmailCanal.class);
+                    assertThat(contexto).hasSingleBean(LectorCorreo.class);
+                    assertThat(contexto).hasSingleBean(LectorCorreoSimulado.class);
+                    assertThat(contexto).doesNotHaveBean(LectorCorreoGmail.class);
+                });
     }
 
     @Test
-    void conUsuarioDeGmailNoVacioSoloQuedaGmailCanal() {
-        runner.withPropertyValues("apolo.gmail.usuario=prueba@correo.com").run(contexto -> {
-            assertThat(contexto).hasSingleBean(CanalMensajeria.class);
-            assertThat(contexto).hasSingleBean(GmailCanal.class);
-            assertThat(contexto).doesNotHaveBean(CanalSimulado.class);
-        });
+    void conUsuarioYClaveSoloQuedanLosBeansDeGmail() {
+        runner.withPropertyValues("apolo.gmail.usuario=prueba@correo.com", "apolo.gmail.clave-aplicacion=una-clave")
+                .run(contexto -> {
+                    assertThat(contexto).hasSingleBean(CanalMensajeria.class);
+                    assertThat(contexto).hasSingleBean(GmailCanal.class);
+                    assertThat(contexto).doesNotHaveBean(CanalSimulado.class);
+                    assertThat(contexto).hasSingleBean(LectorCorreo.class);
+                    assertThat(contexto).hasSingleBean(LectorCorreoGmail.class);
+                    assertThat(contexto).doesNotHaveBean(LectorCorreoSimulado.class);
+                });
     }
 
     /**
-     * Importa CanalSimulado y GmailCanal como clases de componente (así Spring evalúa sus {@code @Conditional})
-     * y aporta los colaboradores que GmailCanal necesita, todos como mocks o instancias de prueba (nunca abren red).
+     * Importa las cuatro implementaciones de los puertos (así Spring evalúa sus {@code @Conditional}) y el
+     * {@link BuzonSimulado} del que depende {@link LectorCorreoSimulado}, más los colaboradores que
+     * {@link GmailCanal} necesita, todos como mocks o instancias de prueba (nunca abren red).
      */
     @Configuration(proxyBeanMethods = false)
-    @Import({CanalSimulado.class, GmailCanal.class})
+    @Import({CanalSimulado.class, GmailCanal.class, LectorCorreoSimulado.class, LectorCorreoGmail.class,
+            BuzonSimulado.class})
     static class ConfiguracionCanales {
 
         @Bean
