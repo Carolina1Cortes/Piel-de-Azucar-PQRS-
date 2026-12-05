@@ -5,15 +5,93 @@
     <title>Fragmentos de APOLO</title>
 </head>
 <body>
-<header class="cabecera" th:fragment="cabecera(usuario)">
-    <div>
-        <h1><a th:href="@{/}">APOLO</a></h1>
-        <p>Gestión de PQRS · Piel de Azúcar</p>
+
+<!--
+  Barra superior reutilizable (M17, CU-00-HU-03). Recibe el correo del usuario por compatibilidad con las
+  pantallas actuales; el nombre, el rol y el indicador de canal los aporta un @ControllerAdvice
+  (ContextoBarraSuperior) como atributos globales del modelo: nombreUsuario, rolUsuario, esAdmin, canalModo,
+  canalCuenta, canalConectado. Si por algún motivo no vienen (por ejemplo una vista sin sesión), cae al correo.
+-->
+<header class="barra-superior cabecera" th:fragment="cabecera(usuario)">
+    <a class="barra-marca" th:href="@{/}">
+        <img th:src="@{/img/logo-rosa.png}" alt="APOLO" class="barra-logo">
+        <span class="barra-marca-texto">APOLO</span>
+    </a>
+
+    <nav class="barra-nav">
+        <a th:href="@{/}">Bandeja</a>
+        <a th:if="${esAdmin}" th:href="@{/plantillas}">Plantillas</a>
+        <a th:if="${esAdmin}" th:href="@{/operadores}">Operadores</a>
+        <a th:if="${esAdmin}" th:href="@{/operadores/estadisticas}">Estadísticas</a>
+    </nav>
+
+    <div class="barra-derecha">
+        <span class="indicador-canal"
+              th:classappend="${canalConectado} ? 'conectado' : 'simulado'"
+              th:title="${canalModo}">
+            <span class="punto"></span>
+            <span class="indicador-texto">
+                <span th:text="${canalModo} ?: 'Modo simulado'">Modo simulado</span>
+                <span th:if="${canalCuenta != null and !canalCuenta.isEmpty()}"
+                      th:text="' · ' + ${canalCuenta}"></span>
+            </span>
+        </span>
+
+        <!-- Espacio para la campana de notificaciones (M20). -->
+        <span class="campana-espacio" th:fragment="campanaEspacio"></span>
+
+        <details class="menu-sesion">
+            <summary>
+                <span class="avatar" th:text="${inicialesUsuario} ?: 'A'">AP</span>
+                <span class="menu-sesion-datos">
+                    <span class="menu-sesion-nombre" th:text="${nombreUsuario} ?: ${usuario}">Nombre</span>
+                    <span class="menu-sesion-rol" th:text="${rolUsuario}">Rol</span>
+                </span>
+            </summary>
+            <div class="menu-sesion-panel">
+                <p class="menu-sesion-correo" th:text="${usuario}">correo@pieldeazucar.co</p>
+                <form th:action="@{/logout}" method="post" class="sesion">
+                    <button type="submit" class="boton secundario">Cerrar sesión</button>
+                </form>
+            </div>
+        </details>
     </div>
-    <form th:action="@{/logout}" method="post" class="sesion">
-        <span th:text="${usuario}">operador@pieldeazucar.co</span>
-        <button type="submit" class="boton secundario">Cerrar sesión</button>
-    </form>
 </header>
+
+<!--
+  Íconos SVG en línea reutilizables (M17): trazo fino, 24 px, currentColor, sin librerías. Uso:
+  <svg th:replace="~{fragmentos :: icono('campana')}"></svg>
+-->
+<th:block th:fragment="icono(nombre)">
+    <svg th:if="${nombre == 'campana'}" class="icono" width="24" height="24" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+        <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+    </svg>
+    <svg th:if="${nombre == 'escudo'}" class="icono" width="24" height="24" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3l7 3v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"></path>
+    </svg>
+    <svg th:if="${nombre == 'adjunto'}" class="icono" width="24" height="24" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 11l-8.5 8.5a4 4 0 0 1-5.7-5.7L15 5.5a2.5 2.5 0 0 1 3.5 3.5L10 17.5"></path>
+    </svg>
+    <svg th:if="${nombre == 'enviar'}" class="icono" width="24" height="24" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 2L11 13"></path>
+        <path d="M22 2l-7 20-4-9-9-4 20-7z"></path>
+    </svg>
+    <svg th:if="${nombre == 'buscar'}" class="icono" width="24" height="24" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M21 21l-4.3-4.3"></path>
+    </svg>
+    <svg th:if="${nombre == 'cerrar'}" class="icono" width="24" height="24" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 6L6 18"></path>
+        <path d="M6 6l12 12"></path>
+    </svg>
+</th:block>
+
 </body>
 </html>
