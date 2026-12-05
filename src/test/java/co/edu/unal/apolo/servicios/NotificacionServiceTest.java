@@ -257,4 +257,65 @@ class NotificacionServiceTest {
 
         assertThat(texto).isEqualTo("Hola Camila Rojas, tu caso PQRS-2026-000010 se atenderá antes del 20/11/2026.");
     }
+
+    // ---------- solicitudes de escalar y delegar (M19b, CU-04-HU-03 y HU-04)
+
+    @Test
+    void laSolicitudDeEscalamientoNotificaATodosLosAdminsActivos() {
+        when(usuarioRepository.findByRolAndBloqueadoFalse(Rol.ADMIN))
+                .thenReturn(List.of(usuario(1L, Rol.ADMIN, false)));
+        Usuario solicitante = usuario(2L, Rol.OPERADOR, false);
+
+        servicio.notificarSolicitudEscalamiento(pqrs(15L, "PQRS-2026-000015", solicitante), solicitante);
+
+        List<Notificacion> notificaciones = guardadas();
+        assertThat(notificaciones).hasSize(1);
+        assertThat(notificaciones.get(0).getUsuario().getId()).isEqualTo(1L);
+        assertThat(notificaciones.get(0).getTipo()).isEqualTo(TipoNotificacion.SOLICITUD_ESCALAMIENTO);
+        assertThat(notificaciones.get(0).getTexto()).contains("PQRS-2026-000015");
+    }
+
+    @Test
+    void laSolicitudDeDelegacionNotificaATodosLosAdminsActivos() {
+        when(usuarioRepository.findByRolAndBloqueadoFalse(Rol.ADMIN))
+                .thenReturn(List.of(usuario(1L, Rol.ADMIN, false)));
+        Usuario solicitante = usuario(2L, Rol.OPERADOR, false);
+
+        servicio.notificarSolicitudDelegacion(pqrs(16L, "PQRS-2026-000016", solicitante), solicitante);
+
+        List<Notificacion> notificaciones = guardadas();
+        assertThat(notificaciones).hasSize(1);
+        assertThat(notificaciones.get(0).getTipo()).isEqualTo(TipoNotificacion.SOLICITUD_DELEGACION);
+    }
+
+    @Test
+    void laSolicitudResueltaNotificaAlSolicitante() {
+        Usuario solicitante = usuario(2L, Rol.OPERADOR, false);
+
+        servicio.notificarSolicitudResuelta(pqrs(17L, "PQRS-2026-000017", solicitante), solicitante, true);
+
+        List<Notificacion> notificaciones = guardadas();
+        assertThat(notificaciones).hasSize(1);
+        assertThat(notificaciones.get(0).getUsuario()).isSameAs(solicitante);
+        assertThat(notificaciones.get(0).getTipo()).isEqualTo(TipoNotificacion.SOLICITUD_RESUELTA);
+        assertThat(notificaciones.get(0).getTexto()).contains("aceptada");
+    }
+
+    @Test
+    void laSolicitudRechazadaAvisaQueFueRechazada() {
+        Usuario solicitante = usuario(2L, Rol.OPERADOR, false);
+
+        servicio.notificarSolicitudResuelta(pqrs(18L, "PQRS-2026-000018", solicitante), solicitante, false);
+
+        assertThat(guardadas().get(0).getTexto()).contains("rechazada");
+    }
+
+    @Test
+    void noNotificaLaResolucionAUnSolicitanteBloqueado() {
+        Usuario bloqueado = usuario(2L, Rol.OPERADOR, true);
+
+        servicio.notificarSolicitudResuelta(pqrs(19L, "PQRS-2026-000019", bloqueado), bloqueado, true);
+
+        verify(notificacionRepository, never()).save(any());
+    }
 }

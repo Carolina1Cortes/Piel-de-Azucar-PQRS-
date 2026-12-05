@@ -130,6 +130,36 @@ public class NotificacionService {
         crearPara(List.of(destino), TipoNotificacion.CASO_DELEGADO, pqrs, texto);
     }
 
+    /** Un Operador solicita escalar un caso (CU-04-HU-03): avisa a todos los Admin activos. */
+    @Transactional
+    public void notificarSolicitudEscalamiento(Pqrs pqrs, Usuario solicitante) {
+        String quien = solicitante == null ? "Un operador" : solicitante.getNombre();
+        String texto = quien + " solicita escalar el caso " + referencia(pqrs);
+        crearPara(activosConRol(Rol.ADMIN), TipoNotificacion.SOLICITUD_ESCALAMIENTO, pqrs, texto);
+    }
+
+    /** Un Operador solicita delegar un caso (CU-04-HU-04): avisa a todos los Admin activos. */
+    @Transactional
+    public void notificarSolicitudDelegacion(Pqrs pqrs, Usuario solicitante) {
+        String quien = solicitante == null ? "Un operador" : solicitante.getNombre();
+        String texto = quien + " solicita delegar el caso " + referencia(pqrs);
+        crearPara(activosConRol(Rol.ADMIN), TipoNotificacion.SOLICITUD_DELEGACION, pqrs, texto);
+    }
+
+    /**
+     * Un Admin aceptó o rechazó una solicitud (CU-04-HU-03 y HU-04): avisa al Operador que la hizo (si no está
+     * bloqueado).
+     */
+    @Transactional
+    public void notificarSolicitudResuelta(Pqrs pqrs, Usuario solicitante, boolean aceptada) {
+        if (solicitante == null || solicitante.isBloqueado()) {
+            return;
+        }
+        String decision = aceptada ? "aceptada" : "rechazada";
+        String texto = "Tu solicitud sobre el caso " + referencia(pqrs) + " fue " + decision;
+        crearPara(List.of(solicitante), TipoNotificacion.SOLICITUD_RESUELTA, pqrs, texto);
+    }
+
     /**
      * Aviso de plazo próximo (CU-00-HU-05, M24): faltan pocos días hábiles. Una sola vez por caso y tipo. Al
      * responsable o, si no tiene, a los Admin activos. {@code diasRestantes} es solo para el texto.

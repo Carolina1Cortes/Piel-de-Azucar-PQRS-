@@ -402,6 +402,7 @@ public class PqrsService {
     public Pqrs escalarCaso(Long pqrsId, String correoUsuario, String nota) {
         Pqrs pqrs = buscarPorId(pqrsId);
         Usuario usuario = buscarUsuario(correoUsuario);
+        exigirAdmin(usuario, "Solo un Admin puede escalar un caso directamente. Solicita el escalamiento.");
         motivoRechazoEscalar(pqrs, usuario).ifPresent(motivo -> {
             throw new ReglaNegocioException(motivo);
         });
@@ -420,6 +421,7 @@ public class PqrsService {
     public Pqrs delegarCaso(Long pqrsId, String correoUsuario, Long operadorDestinoId) {
         Pqrs pqrs = buscarPorId(pqrsId);
         Usuario usuario = buscarUsuario(correoUsuario);
+        exigirAdmin(usuario, "Solo un Admin puede delegar un caso directamente. Solicita la delegación.");
         motivoRechazoDelegar(pqrs, usuario).ifPresent(motivo -> {
             throw new ReglaNegocioException(motivo);
         });
@@ -753,6 +755,13 @@ public class PqrsService {
     private Usuario buscarUsuario(String correo) {
         return usuarioRepository.findByCorreo(correo)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario", correo));
+    }
+
+    /** Exige que el usuario sea Admin; si no, lanza {@link ReglaNegocioException} con el mensaje dado (M19b). */
+    private void exigirAdmin(Usuario usuario, String mensaje) {
+        if (usuario.getRol() != Rol.ADMIN) {
+            throw new ReglaNegocioException(mensaje);
+        }
     }
 
     /**

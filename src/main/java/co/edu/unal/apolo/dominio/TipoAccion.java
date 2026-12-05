@@ -13,7 +13,10 @@ public enum TipoAccion {
     PASO_PROTOCOLO_COMPLETADO("Paso del protocolo completado"),
     NOTA_INTERNA("Nota interna"),
     AUTOMATIZACION_CONFIRMADA("Automatización confirmada"),
-    AUTOMATIZACION_DESCARTADA("Automatización descartada");
+    AUTOMATIZACION_DESCARTADA("Automatización descartada"),
+    SOLICITUD_ESCALAMIENTO("Solicitud de escalamiento"),
+    SOLICITUD_DELEGACION("Solicitud de delegación"),
+    SOLICITUD_RESUELTA("Solicitud resuelta");
 
     private final String etiqueta;
 
