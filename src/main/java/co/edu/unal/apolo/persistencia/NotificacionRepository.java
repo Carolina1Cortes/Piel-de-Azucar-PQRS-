@@ -17,4 +17,10 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Long
 
     /** Notificaciones sin leer de un caso (para marcarlas leídas para todos al decidir la automatización). */
     List<Notificacion> findByPqrsIdAndLeidaFalse(Long pqrsId);
+
+    /**
+     * Si ya existe alguna notificación de un tipo para un caso (CU-00-HU-05): sostiene la regla de M24 de avisar
+     * del plazo "una sola vez por caso y tipo", sin importar el destinatario ni si ya se leyó.
+     */
+    boolean existsByPqrsIdAndTipo(Long pqrsId, co.edu.unal.apolo.dominio.TipoNotificacion tipo);
 }
