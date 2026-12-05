@@ -23,9 +23,11 @@ import org.springframework.util.StringUtils;
 import co.edu.unal.apolo.dominio.Adjunto;
 import co.edu.unal.apolo.dominio.CategoriaResolucion;
 import co.edu.unal.apolo.dominio.DireccionMensaje;
+import co.edu.unal.apolo.dominio.EstadoAutomatizacion;
 import co.edu.unal.apolo.dominio.EstadoPqrs;
 import co.edu.unal.apolo.dominio.Mensaje;
 import co.edu.unal.apolo.dominio.PasoProtocolo;
+import co.edu.unal.apolo.dominio.PlantillaRespuesta;
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.Prioridad;
 import co.edu.unal.apolo.dominio.RegistroBitacora;
@@ -67,6 +69,7 @@ public class PqrsService {
     private final CanalMensajeria canal;
     private final DiasHabilesService diasHabiles;
     private final AdjuntoService adjuntoService;
+    private final NotificacionService notificacionService;
     private final Clock reloj;
 
     public PqrsService(PqrsRepository pqrsRepository,
@@ -76,6 +79,7 @@ public class PqrsService {
                        CanalMensajeria canal,
                        DiasHabilesService diasHabiles,
                        AdjuntoService adjuntoService,
+                       NotificacionService notificacionService,
                        Clock reloj) {
         this.pqrsRepository = pqrsRepository;
         this.usuarioRepository = usuarioRepository;
@@ -84,6 +88,7 @@ public class PqrsService {
         this.canal = canal;
         this.diasHabiles = diasHabiles;
         this.adjuntoService = adjuntoService;
+        this.notificacionService = notificacionService;
         this.reloj = reloj;
     }
 
@@ -401,6 +406,7 @@ public class PqrsService {
             throw new ReglaNegocioException(motivo);
         });
         cambiarEstado(pqrs, usuario, EstadoPqrs.ESCALADA, TipoAccion.ESCALADA, nota);
+        notificacionService.notificarCasoEscalado(pqrs);
         return pqrs;
     }
 
@@ -428,7 +434,80 @@ public class PqrsService {
         pqrs.setResponsable(destino);
         cambiarEstado(pqrs, usuario, EstadoPqrs.DELEGADA, TipoAccion.DELEGADA,
                 "Delegado a " + destino.getNombre(), null);
+        notificacionService.notificarCasoDelegado(pqrs, destino);
         return pqrs;
+    }
+
+    /**
+     * Confirma la automatización de un caso (CU-02-HU-04, automatización supervisada): envía la respuesta
+     * propuesta (la plantilla activa con las variables reemplazadas) por el canal activo, deja el caso
+     * {@code EN_ATENCION} a nombre de quien confirma y marca la propuesta como CONFIRMADA. <b>No</b> resuelve el
+     * caso (resolver sigue exigiendo categoría y nota). Deja la decisión en la bitácora y marca leídas, para
+     * todos, las notificaciones pendientes de ese caso. Rechaza si no hay propuesta pendiente o si el operador
+     * está bloqueado o no ve el caso.
+     */
+    @Transactional
+    public Pqrs confirmarAutomatizacion(Long pqrsId, String correoUsuario) {
+        Pqrs pqrs = buscarPorId(pqrsId);
+        Usuario usuario = buscarUsuario(correoUsuario);
+        exigirDecisionDeAutomatizacion(pqrs, usuario);
+
+        PlantillaRespuesta plantilla = pqrs.getPlantillaPropuesta();
+        if (plantilla == null) {
+            throw new ReglaNegocioException("La propuesta de automatización ya no tiene una plantilla asociada");
+        }
+
+        Mensaje mensaje = new Mensaje();
+        mensaje.setPqrs(pqrs);
+        mensaje.setFecha(LocalDateTime.now(reloj));
+        mensaje.setAsunto(asuntoDeRespuesta(pqrs, notificacionService.personalizar(plantilla.getAsunto(), pqrs)));
+        mensaje.setCuerpo(notificacionService.personalizar(plantilla.getCuerpo(), pqrs));
+        mensaje.setDireccion(DireccionMensaje.SALIENTE);
+        mensaje.setAutomatico(false);
+        mensaje.setAutor(usuario);
+        mensajeRepository.save(mensaje);
+        canal.enviar(mensaje);
+
+        pqrs.setResponsable(usuario);
+        pqrs.setAutomatizacionEstado(EstadoAutomatizacion.CONFIRMADA);
+        cambiarEstado(pqrs, usuario, EstadoPqrs.EN_ATENCION, TipoAccion.AUTOMATIZACION_CONFIRMADA,
+                "Respuesta automática confirmada y enviada", null);
+        notificacionService.resolverLasDelCaso(pqrsId);
+        return pqrs;
+    }
+
+    /**
+     * Descarta la automatización de un caso (CU-02-HU-04): no envía nada y deja el caso para atención manual,
+     * con la propuesta marcada como DESCARTADA. Deja la decisión en la bitácora y marca leídas, para todos, las
+     * notificaciones pendientes de ese caso. Rechaza si no hay propuesta pendiente o si el operador está
+     * bloqueado o no ve el caso.
+     */
+    @Transactional
+    public Pqrs descartarAutomatizacion(Long pqrsId, String correoUsuario) {
+        Pqrs pqrs = buscarPorId(pqrsId);
+        Usuario usuario = buscarUsuario(correoUsuario);
+        exigirDecisionDeAutomatizacion(pqrs, usuario);
+
+        pqrs.setAutomatizacionEstado(EstadoAutomatizacion.DESCARTADA);
+        pqrsRepository.save(pqrs);
+        registrar(pqrs, usuario, TipoAccion.AUTOMATIZACION_DESCARTADA,
+                "Respuesta automática descartada; pasa a atención manual", null);
+        notificacionService.resolverLasDelCaso(pqrsId);
+        return pqrs;
+    }
+
+    /**
+     * Comprueba que se puede decidir la automatización: el operador no está bloqueado, ve el caso (visibilidad
+     * por rol) y la propuesta sigue PENDIENTE. Si otra persona ya decidió, da un mensaje claro.
+     */
+    private void exigirDecisionDeAutomatizacion(Pqrs pqrs, Usuario usuario) {
+        if (usuario.isBloqueado()) {
+            throw new ReglaNegocioException("El operador está bloqueado y no puede decidir la automatización");
+        }
+        verificarVisibilidad(pqrs, usuario, pqrs.getId());
+        if (pqrs.getAutomatizacionEstado() != EstadoAutomatizacion.PENDIENTE) {
+            throw new ReglaNegocioException("La automatización de este caso ya fue decidida por otra persona");
+        }
     }
 
     /**
