@@ -281,3 +281,76 @@ textarea:disabled, input:disabled, select:disabled { background: #EEE; color: #8
     .datos { grid-template-columns: 1fr; }
     .burbuja.saliente { margin-left: 0; }
 }
+
+/* ===================== BANDEJA CON FILTROS (M18) ===================== */
+
+/* Mensaje informativo (por ejemplo, "El simulador solo está disponible en modo simulado"). */
+.mensaje.info { background: var(--marca-suave); border: 1px solid var(--marca); color: var(--texto); }
+
+/* Barra de filtros compacta: en pantallas anchas se ve siempre abierta; en celular se pliega en "Filtros". */
+.barra-filtros { margin: 1rem 0 .6rem; }
+.filtros-plegable > summary.filtros-resumen { display: none; }
+.filtros-campos { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.filtros-campos select, .filtros-campos .campo-buscar { height: 38px; }
+.filtros-campos select { width: auto; min-width: 150px; }
+.campo-buscar {
+    display: inline-flex; align-items: center; gap: .4rem; background: var(--tarjeta);
+    border: 1px solid #CFCFCF; border-radius: var(--radio-chico); padding: 0 .6rem; min-width: 240px; flex: 1 1 240px;
+}
+.campo-buscar .icono { color: var(--texto-suave); width: 18px; height: 18px; }
+.campo-buscar input { border: 0; padding: .45rem 0; background: transparent; }
+.campo-buscar input:focus { outline: none; box-shadow: none; }
+
+/* Botón "Fechas" que abre un pequeño panel con desde/hasta. */
+.rango-fechas { position: relative; }
+.rango-fechas > summary { list-style: none; cursor: pointer; }
+.rango-fechas > summary::-webkit-details-marker { display: none; }
+.rango-campos {
+    position: absolute; z-index: 10; margin-top: .4rem; background: var(--tarjeta); border: 1px solid var(--borde);
+    border-radius: var(--radio); box-shadow: 0 6px 20px rgba(0,0,0,.08); padding: .8rem; display: flex; gap: .6rem;
+}
+.rango-campos label { display: flex; flex-direction: column; font-size: .8rem; gap: .2rem; color: var(--texto-suave); }
+
+/* Chips de filtros activos. */
+.chips { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: .2rem 0 1rem; }
+.chip {
+    display: inline-flex; align-items: center; gap: .4rem; background: var(--marca-suave); border: 1px solid var(--marca);
+    color: var(--texto); border-radius: 999px; padding: .2rem .6rem; font-size: .82rem;
+}
+.chip-x { text-decoration: none; color: var(--marca-oscuro); font-weight: 700; line-height: 1; }
+.chip-limpiar { font-size: .82rem; }
+
+/* Tabla de la bandeja: densidad compacta, filas clicables con avatar de iniciales. */
+.tabla-bandeja td { white-space: nowrap; }
+.fila-clicable:hover { background: var(--marca-suave); }
+.enlace-fila { text-decoration: none; font-weight: 600; }
+.celda-cliente { white-space: normal; }
+.celda-cliente { display: flex; align-items: center; gap: .6rem; }
+.avatar-fila {
+    width: 30px; height: 30px; min-width: 30px; border-radius: 50%; background: var(--marca); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .78rem; font-weight: 700;
+}
+.cliente-asunto { display: flex; flex-direction: column; line-height: 1.2; }
+.cliente-nombre { font-weight: 600; }
+.cliente-sub { color: var(--texto-suave); font-size: .82rem; }
+.etiqueta-sm { font-size: 11px; background: #F2F2F2; color: var(--texto-suave); padding: .1rem .45rem; }
+
+.sin-resultados { text-align: center; color: var(--texto-suave); padding: 1.5rem; white-space: normal; }
+.sin-resultados .boton { margin-left: .6rem; }
+
+/* Paginación. */
+.paginacion { display: flex; align-items: center; gap: 1rem; justify-content: center; margin: 1rem 0; }
+.paginacion-info { color: var(--texto-suave); font-size: .85rem; }
+
+/* Accesibilidad: etiqueta solo para lectores de pantalla. */
+.sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (max-width: 720px) {
+    .filtros-plegable:not([open]) .filtros-campos { display: none; }
+    .filtros-plegable > summary.filtros-resumen { display: inline-block; margin-bottom: .6rem; }
+    .filtros-campos { flex-direction: column; align-items: stretch; }
+    .filtros-campos select, .campo-buscar { width: 100%; }
+}
