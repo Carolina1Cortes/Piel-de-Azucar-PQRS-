@@ -74,6 +74,9 @@ class CasoControllerTest {
     @MockBean
     private RespuestaSugeridaService respuestaSugeridaService;
 
+    @MockBean
+    private co.edu.unal.apolo.servicios.SolicitudService solicitudService;
+
     @Test
     void unCasoCriticoSinAsignarMuestraElBannerYTieneElEnvioDeshabilitado() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(
@@ -696,8 +699,10 @@ class CasoControllerTest {
         verify(pqrsService, never()).delegarCaso(any(), any(), any());
     }
 
+    // M22b: con un Operador (esAdmin=false, el valor por defecto del corte de prueba) el caso muestra los
+    // formularios de SOLICITAR escalamiento/delegación, no las acciones directas (esas son solo de Admin).
     @Test
-    void elCasoMuestraLosFormulariosDeEscalarYDelegarConSusOperadores() throws Exception {
+    void unOperadorVeLosFormulariosDeSolicitarEscalarYDelegar() throws Exception {
         DetalleCaso base = detalle(false, false, true, null);
         List<DetalleCaso.OperadorDestino> destinos = List.of(
                 new DetalleCaso.OperadorDestino(5L, "Operador Cinco"),
@@ -708,25 +713,84 @@ class CasoControllerTest {
 
         mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Escalar caso")))
-                .andExpect(content().string(containsString("/pqrs/10/escalar")))
-                .andExpect(content().string(containsString("Delegar caso")))
-                .andExpect(content().string(containsString("/pqrs/10/delegar")))
+                .andExpect(content().string(containsString("Solicitar escalamiento")))
+                .andExpect(content().string(containsString("/pqrs/10/solicitar/escalar")))
+                .andExpect(content().string(containsString("Solicitar delegación")))
+                .andExpect(content().string(containsString("/pqrs/10/solicitar/delegar")))
+                // El operador sugerido se elige entre los operadores destino.
                 .andExpect(content().string(containsString("Operador Cinco")))
-                .andExpect(content().string(containsString("Administración")));
+                // Y NO ve las acciones directas de escalar/delegar.
+                .andExpect(content().string(not(containsString("/pqrs/10/escalar"))))
+                .andExpect(content().string(not(containsString("/pqrs/10/delegar"))));
     }
 
     @Test
-    void siNoSePuedeEscalarNiDelegarSeExplicaElMotivo() throws Exception {
-        DetalleCaso base = detalle(false, false, true, null);
-        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(),
-                base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true, null, null, null,
-                null, false, "Toma el caso antes de escalarlo", false, "El caso ya fue resuelto", List.of()));
+    void unOperadorConUnaSolicitudPendienteVeElAvisoYNoElFormulario() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(solicitudService.pendienteDeCaso(10L, co.edu.unal.apolo.dominio.TipoSolicitud.ESCALAR))
+                .thenReturn(Optional.of(new co.edu.unal.apolo.servicios.SolicitudVista(
+                        50L, co.edu.unal.apolo.dominio.TipoSolicitud.ESCALAR,
+                        co.edu.unal.apolo.dominio.EstadoSolicitud.PENDIENTE, 10L, "PQRS-2026-000010",
+                        "Asunto", "Operador Uno", "No puedo resolverlo", null, null, null,
+                        LocalDateTime.of(2026, 11, 4, 9, 0), null)));
 
         mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Toma el caso antes de escalarlo")))
-                .andExpect(content().string(containsString("El caso ya fue resuelto")));
+                .andExpect(content().string(containsString("Solicitud de escalamiento pendiente")))
+                .andExpect(content().string(containsString("No puedo resolverlo")))
+                .andExpect(content().string(not(containsString("/pqrs/10/solicitar/escalar"))));
+    }
+
+    @Test
+    void solicitarEscalamientoLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").with(csrf()).param("motivo", "Supera lo que puedo resolver."))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(solicitudService).solicitarEscalamiento(10L, CORREO, "Supera lo que puedo resolver.");
+    }
+
+    @Test
+    void solicitarEscalamientoSinMotivoVuelveAlFormularioConElError() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").with(csrf()).param("motivo", "   "))
+                .andExpect(status().isOk())
+                .andExpect(view().name("caso"))
+                .andExpect(model().attributeHasFieldErrors("solicitarEscalarFormulario", "motivo"));
+
+        verify(solicitudService, never()).solicitarEscalamiento(any(), any(), any());
+    }
+
+    @Test
+    void solicitarDelegacionLlamaAlServicioConElOperadorSugerido() throws Exception {
+        mockMvc.perform(post("/pqrs/10/solicitar/delegar").with(csrf())
+                        .param("motivo", "Se la paso a Cinco.")
+                        .param("operadorSugeridoId", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(solicitudService).solicitarDelegacion(10L, CORREO, "Se la paso a Cinco.", 5L);
+    }
+
+    @Test
+    void siElServicioRechazaLaSolicitudSeMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("Ya hay una solicitud pendiente de este tipo para el caso"))
+                .when(solicitudService).solicitarEscalamiento(10L, CORREO, "Otra vez");
+
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").with(csrf()).param("motivo", "Otra vez"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "Ya hay una solicitud pendiente de este tipo para el caso"));
+    }
+
+    @Test
+    void solicitarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").param("motivo", "Motivo"))
+                .andExpect(status().isForbidden());
+
+        verify(solicitudService, never()).solicitarEscalamiento(any(), any(), any());
     }
 
     // ---------- automatización supervisada en el caso (M22, CU-02-HU-04)

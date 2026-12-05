@@ -28,6 +28,8 @@ public class SeguridadConfig {
                         .requestMatchers(antMatcher("/plantillas/**"), antMatcher("/plantillas")).hasRole("ADMIN")
                         // CU-06: el módulo de operadores es solo del Admin.
                         .requestMatchers(antMatcher("/operadores/**"), antMatcher("/operadores")).hasRole("ADMIN")
+                        // CU-04: el tablero de solicitudes (aceptar/rechazar) es solo del Admin.
+                        .requestMatchers(antMatcher("/solicitudes/**"), antMatcher("/solicitudes")).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .formLogin(formulario -> formulario
                         .loginPage("/login")

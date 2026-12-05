@@ -27,6 +27,7 @@ class ContextoBarraSuperiorTest {
     @Mock private ConexionCanalService conexionCanalService;
 
     @Mock private co.edu.unal.apolo.servicios.NotificacionService notificacionService;
+    @Mock private co.edu.unal.apolo.servicios.SolicitudService solicitudService;
 
     private ContextoBarraSuperior contexto;
 
@@ -35,7 +36,7 @@ class ContextoBarraSuperiorTest {
         java.time.Clock reloj = java.time.Clock.fixed(
                 java.time.Instant.parse("2026-11-04T15:00:00Z"), java.time.ZoneId.of("UTC"));
         contexto = new ContextoBarraSuperior(proveedor(usuarioRepository), proveedor(conexionCanalService),
-                proveedor(notificacionService), proveedor(reloj));
+                proveedor(notificacionService), proveedor(solicitudService), proveedor(reloj));
     }
 
     /** Envuelve un valor fijo en un ObjectProvider que siempre lo devuelve (solo se usa getIfAvailable). */
@@ -149,6 +150,28 @@ class ContextoBarraSuperiorTest {
         when(notificacionService.listar(org.mockito.ArgumentMatchers.any())).thenReturn(muchas);
 
         assertThat(contexto.notificacionesRecientes(principal("operador1@pieldeazucar.co"))).hasSize(10);
+    }
+
+    @Test
+    void elContadorDeSolicitudesPendientesSoloCuentaParaElAdmin() {
+        when(usuarioRepository.findByCorreo("paula@pieldeazucar.co"))
+                .thenReturn(Optional.of(usuario("Paula", Rol.ADMIN)));
+        when(solicitudService.contarPendientes()).thenReturn(2L);
+
+        assertThat(contexto.solicitudesPendientes(principal("paula@pieldeazucar.co"))).isEqualTo(2L);
+    }
+
+    @Test
+    void unOperadorNoVeElContadorDeSolicitudesPendientes() {
+        when(usuarioRepository.findByCorreo("operador1@pieldeazucar.co"))
+                .thenReturn(Optional.of(usuario("Operador Uno", Rol.OPERADOR)));
+
+        assertThat(contexto.solicitudesPendientes(principal("operador1@pieldeazucar.co"))).isZero();
+    }
+
+    @Test
+    void sinSesionElContadorDeSolicitudesEsCero() {
+        assertThat(contexto.solicitudesPendientes(null)).isZero();
     }
 
     @Test

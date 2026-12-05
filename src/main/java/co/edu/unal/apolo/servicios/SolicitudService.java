@@ -3,6 +3,7 @@ package co.edu.unal.apolo.servicios;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,22 +51,37 @@ public class SolicitudService {
 
     // ---------- consultas (tablero del Admin y detalle del caso)
 
-    /** Solicitudes pendientes, de la más reciente a la más antigua (tablero del Admin). */
+    /** Solicitudes pendientes, de la más reciente a la más antigua (tablero del Admin), listas para la vista. */
     @Transactional(readOnly = true)
-    public List<SolicitudCaso> pendientes() {
-        return solicitudRepository.findByEstadoOrderByCreadaEnDesc(EstadoSolicitud.PENDIENTE);
+    public List<SolicitudVista> pendientes() {
+        return solicitudRepository.findByEstadoOrderByCreadaEnDesc(EstadoSolicitud.PENDIENTE).stream()
+                .map(SolicitudVista::de)
+                .toList();
     }
 
     /** Historial completo de solicitudes, de la más reciente a la más antigua (tablero del Admin). */
     @Transactional(readOnly = true)
-    public List<SolicitudCaso> historial() {
-        return solicitudRepository.findAllByOrderByCreadaEnDesc();
+    public List<SolicitudVista> historial() {
+        return solicitudRepository.findAllByOrderByCreadaEnDesc().stream()
+                .map(SolicitudVista::de)
+                .toList();
     }
 
     /** Solicitudes de un caso, de la más reciente a la más antigua (para mostrarlas en el detalle). */
     @Transactional(readOnly = true)
-    public List<SolicitudCaso> deCaso(Long pqrsId) {
-        return solicitudRepository.findByPqrsIdOrderByCreadaEnDesc(pqrsId);
+    public List<SolicitudVista> deCaso(Long pqrsId) {
+        return solicitudRepository.findByPqrsIdOrderByCreadaEnDesc(pqrsId).stream()
+                .map(SolicitudVista::de)
+                .toList();
+    }
+
+    /** La solicitud PENDIENTE de un tipo para un caso, si la hay (para el aviso/tarjeta del detalle). */
+    @Transactional(readOnly = true)
+    public Optional<SolicitudVista> pendienteDeCaso(Long pqrsId, TipoSolicitud tipo) {
+        return solicitudRepository.findByPqrsIdOrderByCreadaEnDesc(pqrsId).stream()
+                .filter(s -> s.getTipo() == tipo && s.getEstado() == EstadoSolicitud.PENDIENTE)
+                .findFirst()
+                .map(SolicitudVista::de);
     }
 
     /** Cantidad de solicitudes pendientes (contador de la barra superior del Admin). */
