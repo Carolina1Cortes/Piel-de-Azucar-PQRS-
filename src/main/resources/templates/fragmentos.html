@@ -37,8 +37,47 @@
             </span>
         </span>
 
-        <!-- Espacio para la campana de notificaciones (M20). -->
-        <span class="campana-espacio" th:fragment="campanaEspacio"></span>
+        <!--
+          Campana de notificaciones (M20, CU-00-HU-04). Mejora progresiva: sin JS, "summary" se comporta como un
+          detalle que muestra el panel; el enlace "Ver todas" lleva a /notificaciones. Con static/js/campana.js el
+          panel se abre/cierra por clic y el contador se refresca cada 30 s con GET /notificaciones/resumen.
+          El contador y las últimas 10 los aporta ContextoBarraSuperior (atributos globales del modelo).
+        -->
+        <details class="campana" id="campana">
+            <summary class="campana-boton" aria-label="Notificaciones">
+                <svg th:replace="~{fragmentos :: icono('campana')}"></svg>
+                <span class="campana-contador" data-campana-contador
+                      th:classappend="${notificacionesNoLeidas > 0} ? '' : 'oculto'"
+                      th:text="${notificacionesNoLeidas}">0</span>
+            </summary>
+            <div class="campana-panel">
+                <div class="campana-panel-cabecera">
+                    <span class="titulo-tarjeta">Notificaciones</span>
+                    <form th:action="@{/notificaciones/leer-todas}" method="post" class="sesion"
+                          th:if="${notificacionesRecientes != null and !notificacionesRecientes.isEmpty()}">
+                        <button type="submit" class="enlace-boton">Marcar todas como leídas</button>
+                    </form>
+                </div>
+                <ul class="campana-lista" data-campana-lista>
+                    <li class="campana-vacia" th:if="${notificacionesRecientes == null or notificacionesRecientes.isEmpty()}">
+                        No tienes notificaciones.
+                    </li>
+                    <li th:each="n : ${notificacionesRecientes}" th:classappend="${n.leida()} ? '' : 'no-leida'">
+                        <form th:action="@{/notificaciones/{id}/leer(id=${n.id()})}" method="post">
+                            <input type="hidden" name="pqrsId" th:value="${n.pqrsId()}">
+                            <button type="submit" class="campana-item">
+                                <span class="campana-punto" th:if="${!n.leida()}" aria-hidden="true"></span>
+                                <span class="campana-texto">
+                                    <span th:text="${n.texto()}">Texto de la notificación</span>
+                                    <span class="campana-hora" th:text="${n.horaRelativa()}">hace 5 min</span>
+                                </span>
+                            </button>
+                        </form>
+                    </li>
+                </ul>
+                <a class="campana-ver-todas" th:href="@{/notificaciones}">Ver todas</a>
+            </div>
+        </details>
 
         <details class="menu-sesion">
             <summary>
@@ -56,6 +95,8 @@
             </div>
         </details>
     </div>
+    <!-- Mejora progresiva de la campana (M20): refresca el contador y cierra el panel al clic fuera. -->
+    <script th:src="@{/js/campana.js}" defer></script>
 </header>
 
 <!--

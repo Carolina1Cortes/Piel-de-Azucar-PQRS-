@@ -26,11 +26,16 @@ class ContextoBarraSuperiorTest {
     @Mock private UsuarioRepository usuarioRepository;
     @Mock private ConexionCanalService conexionCanalService;
 
+    @Mock private co.edu.unal.apolo.servicios.NotificacionService notificacionService;
+
     private ContextoBarraSuperior contexto;
 
     @BeforeEach
     void preparar() {
-        contexto = new ContextoBarraSuperior(proveedor(usuarioRepository), proveedor(conexionCanalService));
+        java.time.Clock reloj = java.time.Clock.fixed(
+                java.time.Instant.parse("2026-11-04T15:00:00Z"), java.time.ZoneId.of("UTC"));
+        contexto = new ContextoBarraSuperior(proveedor(usuarioRepository), proveedor(conexionCanalService),
+                proveedor(notificacionService), proveedor(reloj));
     }
 
     /** Envuelve un valor fijo en un ObjectProvider que siempre lo devuelve (solo se usa getIfAvailable). */
@@ -110,6 +115,40 @@ class ContextoBarraSuperiorTest {
         assertThat(contexto.canalModo()).isEqualTo("Modo simulado");
         assertThat(contexto.canalConectado()).isFalse();
         assertThat(contexto.canalCuenta()).isEmpty();
+    }
+
+    @Test
+    void aportaElContadorDeNotificacionesNoLeidasDeQuienInicioSesion() {
+        when(usuarioRepository.findByCorreo("operador1@pieldeazucar.co"))
+                .thenReturn(Optional.of(usuario("Operador Uno", Rol.OPERADOR)));
+        when(notificacionService.contarNoLeidas(org.mockito.ArgumentMatchers.any())).thenReturn(3L);
+
+        assertThat(contexto.notificacionesNoLeidas(principal("operador1@pieldeazucar.co"))).isEqualTo(3L);
+    }
+
+    @Test
+    void sinSesionElContadorEsCeroYNoHayNotificacionesRecientes() {
+        assertThat(contexto.notificacionesNoLeidas(null)).isZero();
+        assertThat(contexto.notificacionesRecientes(null)).isEmpty();
+    }
+
+    @Test
+    void lasNotificacionesRecientesSeLimitanA10() {
+        when(usuarioRepository.findByCorreo("operador1@pieldeazucar.co"))
+                .thenReturn(Optional.of(usuario("Operador Uno", Rol.OPERADOR)));
+        java.util.List<co.edu.unal.apolo.dominio.Notificacion> muchas = new java.util.ArrayList<>();
+        for (int i = 0; i < 15; i++) {
+            co.edu.unal.apolo.dominio.Notificacion n = new co.edu.unal.apolo.dominio.Notificacion();
+            n.setId((long) i);
+            n.setTipo(co.edu.unal.apolo.dominio.TipoNotificacion.CASO_CRITICO);
+            n.setTexto("Caso " + i);
+            n.setCreadaEn(java.time.LocalDateTime.of(2026, 11, 4, 14, 0));
+            n.setLeida(false);
+            muchas.add(n);
+        }
+        when(notificacionService.listar(org.mockito.ArgumentMatchers.any())).thenReturn(muchas);
+
+        assertThat(contexto.notificacionesRecientes(principal("operador1@pieldeazucar.co"))).hasSize(10);
     }
 
     @Test
