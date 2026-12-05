@@ -1,12 +1,12 @@
 # Plan de trabajo para Kiro (tablero versionado)
 
-Este archivo es la **fuente de verdad** de qué falta. Kiro lo lee en cada ejecución, avanza las tareas pendientes que correspondan y las integra directamente en `main` tras verificar que todo funcione correctamente.
+Este archivo es la **fuente de verdad** de qué falta. Kiro lo lee en cada ejecución, avanza las tareas independientes que estén listas y entrega cada una en su propio PR. El estado pasa a `Hecho` cuando una persona lo fusiona en `main`.
 
 ## Reglas de elección (las aplica Kiro en cada ejecución)
-1. **Recorrido y ejecución continua:** Recorrer la tabla **en orden**. Tomar las filas con Estado `Pendiente` y Responsable `Kiro` cuyas dependencias estén todas en `Hecho`. Kiro puede ejecutar **varias tareas seguidas en una misma sesión** (trabajando tarea por tarea en orden, o agrupando las que no tengan conflictos entre sí) siempre que complete todos los criterios de aceptación de cada una.
-2. **Validación y Merge directo:** Al terminar cada tarea (o bloque de tareas), Kiro debe verificar exhaustivamente que todo lo pedido en el apartado esté bien implementado y ejecutar `./mvnw verify` hasta que todos los tests pasen en verde. Una vez validado, marca la tarea como `Hecho` en este plan y **realiza el merge directamente a `main`** (eliminando la rama temporal si usó una).
-3. **Pausa para visto bueno:** Cada vez que Kiro termine su bloque de trabajo y complete el merge en `main`, **debe detenerse y avisar** qué tareas completó, esperando el visto bueno humano antes de continuar con el siguiente bloque.
-4. **Detención por bloqueo o conflicto:** Si al intentar hacer el merge ocurre un conflicto que no puede resolver de forma segura, si encuentra una fila `Humano` pendiente que bloquea el avance, o si necesita ayuda humana para resolver el merge/bloqueo, **debe detenerse de inmediato**, no forzar cambios y reportar exactamente qué necesita.
+1. **Recorrido y múltiples PRs:** Recorrer la tabla **en orden**. Elegir las filas con Estado `Pendiente` y Responsable `Kiro` cuyas dependencias estén todas en `Hecho`. Kiro puede tomar **varias tareas independientes en una misma ejecución**, entregando **un PR separado por cada tarea** (una rama `feature/<ID>-<resumen>` desde `main` para cada una).
+2. **Bloqueos:** Si la primera fila pendiente es `Humano` y bloquea a las siguientes, **detenerse** y reportar qué falta. Si hay tareas pendientes cuyas dependencias ya están en `Hecho`, puede avanzarlas en paralelo sin esperar las bloqueadas.
+3. **Ramas/PRs abiertos:** Si una tarea ya tiene una rama `feature/<ID>*` o un PR abierto (`En PR`), no repetirla; pasar a la siguiente tarea elegible cuyos archivos no choquen con los PRs abiertos.
+4. **Estados:** `Pendiente` → `En PR` (mientras el PR está abierto) → `Hecho` (lo marca el PR al fusionarse). Una tarea que Kiro no puede terminar sin preguntar queda `Bloqueada` con la pregunta escrita en el PR.
 5. **Documentación:** Kiro solo escribe código, pruebas, SQL, plantillas y estilos. **El único documento que se edita es `README.md`** (y este plan, solo para cambiar el estado de la tarea). No crear ni actualizar nada más en `docs/`, ni `ENTREGA_*.md`, ni backlogs, ni diagramas.
 6. **Excepciones a `.kiro/steering/` válidas para este plan** (donde haya choque, manda este archivo): (a) se permite JavaScript propio y mínimo en `static/js/` (sin librerías ni CDN); (b) se permiten íconos SVG en línea; (c) el canal ya no es "único Gmail": ver "Reglas de producto nuevas".
 
