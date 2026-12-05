@@ -60,6 +60,7 @@ class PqrsServiceTest {
     @Mock private CanalMensajeria canal;
     @Mock private DiasHabilesService diasHabiles;
     @Mock private AdjuntoService adjuntoService;
+    @Mock private NotificacionService notificacionService;
 
     private PqrsService servicio;
 
@@ -67,7 +68,7 @@ class PqrsServiceTest {
     void preparar() {
         Clock reloj = Clock.fixed(Instant.parse("2026-11-04T15:00:00Z"), ZoneId.of("UTC"));
         servicio = new PqrsService(pqrsRepository, usuarioRepository, mensajeRepository, bitacoraRepository,
-                canal, diasHabiles, adjuntoService, reloj);
+                canal, diasHabiles, adjuntoService, notificacionService, reloj);
     }
 
     // ---------- consultas
@@ -1439,6 +1440,131 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
                 .containsExactly(5L);
         assertThat(detalle.operadoresDestino()).extracting(DetalleCaso.OperadorDestino::nombre)
                 .containsExactly("Operador Cinco");
+    }
+
+    // ---------- notificaciones de escalar y delegar (M19, CU-00-HU-04)
+
+    @Test
+    void escalarNotificaElCasoEscalado() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararNota(caso, operador);
+
+        servicio.escalarCaso(4L, CORREO_OPERADOR, "Supera lo que puedo resolver.");
+
+        verify(notificacionService).notificarCasoEscalado(caso);
+    }
+
+    @Test
+    void delegarNotificaAlOperadorQueRecibeElCaso() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario destino = usuario(5L, Rol.OPERADOR, false);
+        destino.setNombre("Operador Cinco");
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararNota(caso, operador);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
+
+        servicio.delegarCaso(4L, CORREO_OPERADOR, 5L);
+
+        verify(notificacionService).notificarCasoDelegado(caso, destino);
+    }
+
+    // ---------- confirmar / descartar la automatización (M19, CU-02-HU-04)
+
+    private Pqrs casoAutomatizacionPendiente(Long id, Usuario responsable) {
+        Pqrs pqrs = pqrs(id, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, responsable);
+        pqrs.setRadicado("PQRS-2026-00000" + id);
+        pqrs.setAutomatizacionEstado(co.edu.unal.apolo.dominio.EstadoAutomatizacion.PENDIENTE);
+        co.edu.unal.apolo.dominio.Cliente cliente = new co.edu.unal.apolo.dominio.Cliente();
+        cliente.setNombre("Camila Rojas");
+        pqrs.setCliente(cliente);
+        co.edu.unal.apolo.dominio.PlantillaRespuesta plantilla = new co.edu.unal.apolo.dominio.PlantillaRespuesta();
+        plantilla.setId(7L);
+        plantilla.setAsunto("Estado de tu pedido");
+        plantilla.setCuerpo("Hola {nombre}, tu caso {radicado} va en proceso.");
+        pqrs.setPlantillaPropuesta(plantilla);
+        return pqrs;
+    }
+
+    @Test
+    void confirmarLaAutomatizacionEnviaLaRespuestaDejaElCasoEnAtencionYResuelveLasNotificaciones() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        prepararNota(caso, operador);
+        when(notificacionService.personalizar(any(), any())).thenAnswer(i -> i.getArgument(0));
+
+        Pqrs resultado = servicio.confirmarAutomatizacion(4L, CORREO_OPERADOR);
+
+        assertThat(resultado.getEstado()).isEqualTo(EstadoPqrs.EN_ATENCION);
+        assertThat(resultado.getResponsable()).isSameAs(operador);
+        assertThat(resultado.getAutomatizacionEstado())
+                .isEqualTo(co.edu.unal.apolo.dominio.EstadoAutomatizacion.CONFIRMADA);
+
+        ArgumentCaptor<Mensaje> mensaje = ArgumentCaptor.forClass(Mensaje.class);
+        verify(mensajeRepository).save(mensaje.capture());
+        assertThat(mensaje.getValue().getDireccion()).isEqualTo(DireccionMensaje.SALIENTE);
+        verify(canal).enviar(mensaje.getValue());
+
+        ArgumentCaptor<RegistroBitacora> bitacora = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(bitacora.capture());
+        assertThat(bitacora.getValue().getAccion()).isEqualTo(TipoAccion.AUTOMATIZACION_CONFIRMADA);
+        verify(notificacionService).resolverLasDelCaso(4L);
+    }
+
+    @Test
+    void descartarLaAutomatizacionNoEnviaYResuelveLasNotificaciones() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, operador);
+        prepararNota(caso, operador);
+
+        Pqrs resultado = servicio.descartarAutomatizacion(4L, CORREO_OPERADOR);
+
+        assertThat(resultado.getAutomatizacionEstado())
+                .isEqualTo(co.edu.unal.apolo.dominio.EstadoAutomatizacion.DESCARTADA);
+        verify(canal, never()).enviar(any(Mensaje.class));
+        verify(canal, never()).enviar(any(), any());
+        ArgumentCaptor<RegistroBitacora> bitacora = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(bitacora.capture());
+        assertThat(bitacora.getValue().getAccion()).isEqualTo(TipoAccion.AUTOMATIZACION_DESCARTADA);
+        verify(notificacionService).resolverLasDelCaso(4L);
+    }
+
+    @Test
+    void noSePuedeConfirmarUnaAutomatizacionQueOtraPersonaYaDecidio() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, operador);
+        caso.setAutomatizacionEstado(co.edu.unal.apolo.dominio.EstadoAutomatizacion.CONFIRMADA);
+        prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.confirmarAutomatizacion(4L, CORREO_OPERADOR))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("ya fue decidida");
+        verify(mensajeRepository, never()).save(any());
+        verify(notificacionService, never()).resolverLasDelCaso(any());
+    }
+
+    @Test
+    void unOperadorBloqueadoNoPuedeDecidirLaAutomatizacion() {
+        Usuario bloqueado = usuario(3L, Rol.OPERADOR, true);
+        Pqrs caso = casoAutomatizacionPendiente(4L, bloqueado);
+        prepararNota(caso, bloqueado);
+
+        assertThatThrownBy(() -> servicio.descartarAutomatizacion(4L, CORREO_OPERADOR))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("bloqueado");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void unOperadorNoDecideLaAutomatizacionDeUnCasoAjeno() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario otro = usuario(5L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, otro);
+        prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.confirmarAutomatizacion(4L, CORREO_OPERADOR))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+        verify(mensajeRepository, never()).save(any());
     }
 
     // ---------- ayudas

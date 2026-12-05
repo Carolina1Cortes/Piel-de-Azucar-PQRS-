@@ -12,5 +12,8 @@ public interface PlantillaRespuestaRepository extends JpaRepository<PlantillaRes
 
     List<PlantillaRespuesta> findByTipoConsultaId(Long tipoConsultaId);
 
+    /** Plantillas activas de un tipo de consulta (CU-02-HU-04): la propuesta de automatización sale de aquí. */
+    List<PlantillaRespuesta> findByTipoConsultaIdAndActivaTrue(Long tipoConsultaId);
+
     List<PlantillaRespuesta> findByCategoriaAndActivaTrue(Categoria categoria);
 }

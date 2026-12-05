@@ -202,3 +202,9 @@ UPDATE pqrs SET categoria_resolucion = 'SOLUCIONADO' WHERE id = 27 AND categoria
 UPDATE pqrs SET categoria_resolucion = 'SOLUCIONADO' WHERE id = 28 AND categoria_resolucion IS NULL;
 UPDATE pqrs SET categoria_resolucion = 'COMPENSACION_APLICADA' WHERE id = 29 AND categoria_resolucion IS NULL;
 UPDATE pqrs SET categoria_resolucion = 'SOLUCIONADO' WHERE id = 30 AND categoria_resolucion IS NULL;
+
+-- M19 (CU-02-HU-04): deja un caso automatizable de ejemplo con la propuesta pendiente, para probar la campana
+-- (M20) y la confirmación en el caso (M22) sin tener que recibir un correo. La PQRS 9 es de tipo AUTOMATICA
+-- (tipo_consulta 1) y no crítica; la plantilla 1 es la activa de ese tipo. Idempotente: solo si aún no se decidió.
+UPDATE pqrs SET automatizacion_estado = 'PENDIENTE', plantilla_propuesta_id = 1
+    WHERE id = 9 AND automatizacion_estado IS NULL;

@@ -56,6 +56,8 @@ class RecepcionCorreoServiceTest {
     @Mock private DiasHabilesService diasHabiles;
     @Mock private ClasificacionService clasificacionService;
     @Mock private AdjuntoService adjuntoService;
+    @Mock private co.edu.unal.apolo.persistencia.PlantillaRespuestaRepository plantillaRepository;
+    @Mock private NotificacionService notificacionService;
     @Mock private CanalMensajeria canal;
 
     private RecepcionCorreoService servicio;
@@ -64,7 +66,8 @@ class RecepcionCorreoServiceTest {
     void preparar() {
         Clock reloj = Clock.fixed(Instant.parse("2026-11-04T15:00:00Z"), ZoneId.of("UTC"));
         servicio = new RecepcionCorreoService(clienteRepository, tipoConsultaRepository, pqrsRepository,
-                mensajeRepository, diasHabiles, clasificacionService, adjuntoService, reloj, canal);
+                mensajeRepository, diasHabiles, clasificacionService, adjuntoService, plantillaRepository,
+                notificacionService, reloj, canal);
     }
 
     @Test
@@ -313,6 +316,75 @@ class RecepcionCorreoServiceTest {
                 "<msg-grande@gmail.com>", adjuntos))
                 .isInstanceOf(ReglaNegocioException.class);
         verify(adjuntoService, never()).guardar(any(), any());
+    }
+
+    @Test
+    void unCasoAutomaticoNoCriticoConPlantillaActivaQuedaPendienteDeAutomatizacionYNotifica() {
+        TipoConsulta auto = tipo(1L, Categoria.PEDIDOS, Prioridad.MEDIA);
+        auto.setAutomatizacion(co.edu.unal.apolo.dominio.TipoAutomatizacion.AUTOMATICA);
+        when(tipoConsultaRepository.findById(1L)).thenReturn(Optional.of(auto));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+        co.edu.unal.apolo.dominio.PlantillaRespuesta plantilla = new co.edu.unal.apolo.dominio.PlantillaRespuesta();
+        plantilla.setId(7L);
+        when(plantillaRepository.findByTipoConsultaIdAndActivaTrue(1L)).thenReturn(List.of(plantilla));
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Estado de mi pedido", "¿Cómo va?", 1L, null);
+
+        assertThat(pqrs.getAutomatizacionEstado())
+                .isEqualTo(co.edu.unal.apolo.dominio.EstadoAutomatizacion.PENDIENTE);
+        assertThat(pqrs.getPlantillaPropuesta()).isSameAs(plantilla);
+        verify(notificacionService).notificarAutomatizacionPendiente(pqrs);
+        verify(notificacionService, never()).notificarCasoCritico(any());
+    }
+
+    @Test
+    void unCasoAutomaticoSinPlantillaActivaNoQuedaPendienteNiNotifica() {
+        TipoConsulta auto = tipo(1L, Categoria.PEDIDOS, Prioridad.MEDIA);
+        auto.setAutomatizacion(co.edu.unal.apolo.dominio.TipoAutomatizacion.AUTOMATICA);
+        when(tipoConsultaRepository.findById(1L)).thenReturn(Optional.of(auto));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+        when(plantillaRepository.findByTipoConsultaIdAndActivaTrue(1L)).thenReturn(List.of());
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Estado de mi pedido", "¿Cómo va?", 1L, null);
+
+        assertThat(pqrs.getAutomatizacionEstado()).isNull();
+        verify(notificacionService, never()).notificarAutomatizacionPendiente(any());
+    }
+
+    @Test
+    void unCasoCriticoNotificaYNoQuedaPendienteDeAutomatizacion() {
+        TipoConsulta reaccion = tipo(16L, Categoria.REACCIONES, Prioridad.CRITICA);
+        reaccion.setAutomatizacion(co.edu.unal.apolo.dominio.TipoAutomatizacion.ATENCION_HUMANA);
+        when(tipoConsultaRepository.findById(16L)).thenReturn(Optional.of(reaccion));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Me salió una alergia", "Ardor en la cara", 16L, null);
+
+        verify(notificacionService).notificarCasoCritico(pqrs);
+        assertThat(pqrs.getAutomatizacionEstado()).isNull();
+        verify(plantillaRepository, never()).findByTipoConsultaIdAndActivaTrue(any());
+    }
+
+    @Test
+    void unCasoNoAutomaticoNiCriticoNoTocaLaAutomatizacionNiNotifica() {
+        TipoConsulta asistida = tipo(2L, Categoria.PEDIDOS, Prioridad.ALTA);
+        asistida.setAutomatizacion(co.edu.unal.apolo.dominio.TipoAutomatizacion.ASISTIDA);
+        when(tipoConsultaRepository.findById(2L)).thenReturn(Optional.of(asistida));
+        when(clienteRepository.findByCorreo("ana@example.com")).thenReturn(Optional.empty());
+        when(diasHabiles.calcularFechaLimite(HOY)).thenReturn(LocalDate.of(2026, 11, 25));
+        asignarIdAlGuardar();
+
+        Pqrs pqrs = servicio.recibir("Ana", "ana@example.com", "Mi pedido no llega", "¿Dónde está?", 2L, null);
+
+        assertThat(pqrs.getAutomatizacionEstado()).isNull();
+        verifyNoInteractions(notificacionService);
+        verify(plantillaRepository, never()).findByTipoConsultaIdAndActivaTrue(any());
     }
 
     @Test

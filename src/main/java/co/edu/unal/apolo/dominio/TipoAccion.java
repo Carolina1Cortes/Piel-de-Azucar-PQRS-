@@ -11,7 +11,9 @@ public enum TipoAccion {
     OPERADOR_BLOQUEADO("Operador bloqueado"),
     CASO_RESUELTO("Caso resuelto"),
     PASO_PROTOCOLO_COMPLETADO("Paso del protocolo completado"),
-    NOTA_INTERNA("Nota interna");
+    NOTA_INTERNA("Nota interna"),
+    AUTOMATIZACION_CONFIRMADA("Automatización confirmada"),
+    AUTOMATIZACION_DESCARTADA("Automatización descartada");
 
     private final String etiqueta;
 
