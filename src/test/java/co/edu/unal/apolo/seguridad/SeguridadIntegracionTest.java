@@ -124,4 +124,24 @@ class SeguridadIntegracionTest {
         mockMvc.perform(get("/operadores"))
                 .andExpect(status().isOk());
     }
+
+    // M22b (CU-04): el tablero de solicitudes y la decisión (aceptar/rechazar) son solo del Admin.
+    @Test
+    @WithMockUser(username = "operador1@pieldeazucar.co", roles = "OPERADOR")
+    void unOperadorNoPuedeEntrarAlTableroDeSolicitudesNiDecidir() throws Exception {
+        mockMvc.perform(get("/solicitudes"))
+                .andExpect(status().isForbidden());
+        // Con token CSRF válido: el 403 se debe al rol, no a la falta de token.
+        mockMvc.perform(post("/solicitudes/1/resolver").with(csrf())
+                        .param("aceptar", "true")
+                        .param("nota", "x"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "paula@pieldeazucar.co", roles = "ADMIN")
+    void elAdminEntraAlTableroDeSolicitudes() throws Exception {
+        mockMvc.perform(get("/solicitudes"))
+                .andExpect(status().isOk());
+    }
 }

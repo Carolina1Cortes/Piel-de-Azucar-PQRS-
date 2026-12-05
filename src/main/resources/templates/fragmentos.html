@@ -25,6 +25,10 @@
         <a th:if="${esAdmin}" th:href="@{/plantillas}">Plantillas</a>
         <a th:if="${esAdmin}" th:href="@{/operadores}">Operadores</a>
         <a th:if="${esAdmin}" th:href="@{/operadores/estadisticas}">Estadísticas</a>
+        <!-- Solicitudes de escalar/delegar (M22b, CU-04): solo Admin, con contador de pendientes. -->
+        <a th:if="${esAdmin}" th:href="@{/solicitudes}">
+            Solicitudes<span th:if="${solicitudesPendientes > 0}" th:text="' (' + ${solicitudesPendientes} + ')'"> (2)</span>
+        </a>
     </nav>
 
     <div class="barra-derecha">

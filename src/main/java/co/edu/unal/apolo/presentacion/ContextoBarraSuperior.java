@@ -16,6 +16,7 @@ import co.edu.unal.apolo.integracion.ModoCanal;
 import co.edu.unal.apolo.persistencia.UsuarioRepository;
 import co.edu.unal.apolo.servicios.ConexionCanalService;
 import co.edu.unal.apolo.servicios.NotificacionService;
+import co.edu.unal.apolo.servicios.SolicitudService;
 
 /**
  * Aporta a todas las vistas los datos de la barra superior (M17, CU-00-HU-03): el nombre, el rol y las iniciales
@@ -36,15 +37,18 @@ public class ContextoBarraSuperior {
     private final ObjectProvider<UsuarioRepository> usuarioRepository;
     private final ObjectProvider<ConexionCanalService> conexionCanalService;
     private final ObjectProvider<NotificacionService> notificacionService;
+    private final ObjectProvider<SolicitudService> solicitudService;
     private final ObjectProvider<Clock> reloj;
 
     public ContextoBarraSuperior(ObjectProvider<UsuarioRepository> usuarioRepository,
                                  ObjectProvider<ConexionCanalService> conexionCanalService,
                                  ObjectProvider<NotificacionService> notificacionService,
+                                 ObjectProvider<SolicitudService> solicitudService,
                                  ObjectProvider<Clock> reloj) {
         this.usuarioRepository = usuarioRepository;
         this.conexionCanalService = conexionCanalService;
         this.notificacionService = notificacionService;
+        this.solicitudService = solicitudService;
         this.reloj = reloj;
     }
 
@@ -70,6 +74,19 @@ public class ContextoBarraSuperior {
     @ModelAttribute("esAdmin")
     public boolean esAdmin(Principal principal) {
         return principal != null && usuario(principal).map(u -> u.getRol() == Rol.ADMIN).orElse(false);
+    }
+
+    /**
+     * Cantidad de solicitudes pendientes (contador del enlace "Solicitudes" del Admin, M22b). 0 si no hay
+     * sesión, no es Admin o el servicio no está disponible (p. ej. en un corte de prueba de un solo controlador).
+     */
+    @ModelAttribute("solicitudesPendientes")
+    public long solicitudesPendientes(Principal principal) {
+        SolicitudService servicio = solicitudService.getIfAvailable();
+        if (principal == null || servicio == null || !esAdmin(principal)) {
+            return 0;
+        }
+        return servicio.contarPendientes();
     }
 
     /** Iniciales para el avatar (hasta dos letras del nombre); "A" si no hay nombre. */

@@ -172,28 +172,112 @@
         <button class="boton" type="submit" th:disabled="${!caso.puedeAgregarNota()}">Guardar nota</button>
     </form>
 
+    <!--
+      Escalar y delegar (M19b/M22b, CU-04-HU-03 y HU-04). Reglas 7 y 8: solo el Admin escala/delega directo;
+      el Operador SOLICITA y un Admin decide. El marcado se ramifica por rol (esAdmin, de ContextoBarraSuperior).
+      Solo lo funcional con clases existentes; el diseño final de esta pantalla lo hace Claude en M21.
+    -->
+
+    <!-- ===== Escalar ===== -->
     <h3>Escalar caso</h3>
-    <p class="nota">Pasa el caso a "Escalada". Requiere una nota interna que explique por qué se escala.</p>
-    <p class="nota" th:if="${!caso.puedeEscalar()}" th:text="${caso.motivoEscalarBloqueado()}">Motivo</p>
-    <form th:action="@{/pqrs/{id}/escalar(id=${caso.pqrs().id})}" th:object="${escalarFormulario}" method="post" class="formulario">
-        <label for="notaEscalar">Nota interna</label>
-        <textarea id="notaEscalar" rows="3" th:field="*{nota}" th:disabled="${!caso.puedeEscalar()}"></textarea>
-        <p class="error-campo" th:if="${#fields.hasErrors('nota')}" th:errors="*{nota}">Error</p>
+    <!-- Aviso de la solicitud de escalamiento pendiente (lo ven Operador y Admin). -->
+    <div class="sugerencia" th:if="${solicitudEscalarPendiente != null}">
+        <span>
+            <strong>Solicitud de escalamiento pendiente.</strong>
+            <span th:text="'Pidió: ' + ${solicitudEscalarPendiente.solicitante()} + ' · ' + ${solicitudEscalarPendiente.motivo()}">Pidió: Operador · motivo</span>
+        </span>
+    </div>
 
-        <button class="boton" type="submit" th:disabled="${!caso.puedeEscalar()}">Escalar caso</button>
-    </form>
+    <!-- Operador: solicita el escalamiento. -->
+    <th:block th:unless="${esAdmin}">
+        <p class="nota">Pide a un Admin que escale el caso. Explica por qué en el motivo.</p>
+        <form th:if="${solicitudEscalarPendiente == null}" th:action="@{/pqrs/{id}/solicitar/escalar(id=${caso.pqrs().id})}"
+              th:object="${solicitarEscalarFormulario}" method="post" class="formulario">
+            <label for="motivoSolicitarEscalar">Motivo</label>
+            <textarea id="motivoSolicitarEscalar" rows="3" th:field="*{motivo}"></textarea>
+            <p class="error-campo" th:if="${#fields.hasErrors('motivo')}" th:errors="*{motivo}">Error</p>
+            <button class="boton" type="submit">Solicitar escalamiento</button>
+        </form>
+    </th:block>
 
+    <!-- Admin: escala directo y, si hay solicitud pendiente, puede aceptarla o rechazarla. -->
+    <th:block th:if="${esAdmin}">
+        <p class="nota">Pasa el caso a "Escalada". Requiere una nota interna que explique por qué se escala.</p>
+        <p class="nota" th:if="${!caso.puedeEscalar()}" th:text="${caso.motivoEscalarBloqueado()}">Motivo</p>
+        <form th:action="@{/pqrs/{id}/escalar(id=${caso.pqrs().id})}" th:object="${escalarFormulario}" method="post" class="formulario">
+            <label for="notaEscalar">Nota interna</label>
+            <textarea id="notaEscalar" rows="3" th:field="*{nota}" th:disabled="${!caso.puedeEscalar()}"></textarea>
+            <p class="error-campo" th:if="${#fields.hasErrors('nota')}" th:errors="*{nota}">Error</p>
+            <button class="boton" type="submit" th:disabled="${!caso.puedeEscalar()}">Escalar caso</button>
+        </form>
+        <!-- Tarjeta para decidir la solicitud: aceptar escala; rechazar exige nota. -->
+        <div class="banner-critico" th:if="${solicitudEscalarPendiente != null}">
+            <strong>Decidir la solicitud de escalamiento.</strong>
+            <form th:action="@{/solicitudes/{id}/resolver(id=${solicitudEscalarPendiente.id()})}" method="post" class="formulario">
+                <input type="hidden" name="volverAPqrs" th:value="${caso.pqrs().id}">
+                <label for="notaEscalarDecision">Nota de la decisión (obligatoria al rechazar)</label>
+                <textarea id="notaEscalarDecision" name="nota" rows="2"></textarea>
+                <button class="boton" type="submit" name="aceptar" value="true">Aceptar y escalar</button>
+                <button class="boton secundario" type="submit" name="aceptar" value="false">Rechazar</button>
+            </form>
+        </div>
+    </th:block>
+
+    <!-- ===== Delegar ===== -->
     <h3>Delegar caso</h3>
-    <p class="nota">Reasigna el caso a otro operador no bloqueado. Lo deja en estado "Delegada".</p>
-    <p class="nota" th:if="${!caso.puedeDelegar()}" th:text="${caso.motivoDelegarBloqueado()}">Motivo</p>
-    <form th:action="@{/pqrs/{id}/delegar(id=${caso.pqrs().id})}" method="post" class="formulario" th:if="${caso.puedeDelegar()}">
-        <label for="operadorDestinoId">Operador destino</label>
-        <select id="operadorDestinoId" name="operadorDestinoId">
-            <option th:each="o : ${caso.operadoresDestino()}" th:value="${o.id()}" th:text="${o.nombre()}">Operador</option>
-        </select>
+    <div class="sugerencia" th:if="${solicitudDelegarPendiente != null}">
+        <span>
+            <strong>Solicitud de delegación pendiente.</strong>
+            <span th:text="'Pidió: ' + ${solicitudDelegarPendiente.solicitante()} + ' · ' + ${solicitudDelegarPendiente.motivo()}">Pidió: Operador · motivo</span>
+            <span th:if="${solicitudDelegarPendiente.operadorSugerido() != null}"
+                  th:text="' · Sugiere a: ' + ${solicitudDelegarPendiente.operadorSugerido()}"> · Sugiere a: Operador</span>
+        </span>
+    </div>
 
-        <button class="boton" type="submit">Delegar caso</button>
-    </form>
+    <!-- Operador: solicita la delegación (motivo obligatorio, operador sugerido opcional). -->
+    <th:block th:unless="${esAdmin}">
+        <p class="nota">Pide a un Admin que delegue el caso. El Admin elige el destino final.</p>
+        <form th:if="${solicitudDelegarPendiente == null}" th:action="@{/pqrs/{id}/solicitar/delegar(id=${caso.pqrs().id})}"
+              th:object="${solicitarDelegarFormulario}" method="post" class="formulario">
+            <label for="motivoSolicitarDelegar">Motivo</label>
+            <textarea id="motivoSolicitarDelegar" rows="3" th:field="*{motivo}"></textarea>
+            <p class="error-campo" th:if="${#fields.hasErrors('motivo')}" th:errors="*{motivo}">Error</p>
+            <label for="operadorSugeridoId">Operador sugerido (opcional)</label>
+            <select id="operadorSugeridoId" th:field="*{operadorSugeridoId}">
+                <option value="">Sin sugerencia</option>
+                <option th:each="o : ${caso.operadoresDestino()}" th:value="${o.id()}" th:text="${o.nombre()}">Operador</option>
+            </select>
+            <button class="boton" type="submit">Solicitar delegación</button>
+        </form>
+    </th:block>
+
+    <!-- Admin: delega directo y, si hay solicitud pendiente, la decide eligiendo el destino. -->
+    <th:block th:if="${esAdmin}">
+        <p class="nota">Reasigna el caso a otro operador no bloqueado. Lo deja en estado "Delegada".</p>
+        <p class="nota" th:if="${!caso.puedeDelegar()}" th:text="${caso.motivoDelegarBloqueado()}">Motivo</p>
+        <form th:action="@{/pqrs/{id}/delegar(id=${caso.pqrs().id})}" method="post" class="formulario" th:if="${caso.puedeDelegar()}">
+            <label for="operadorDestinoId">Operador destino</label>
+            <select id="operadorDestinoId" name="operadorDestinoId">
+                <option th:each="o : ${caso.operadoresDestino()}" th:value="${o.id()}" th:text="${o.nombre()}">Operador</option>
+            </select>
+            <button class="boton" type="submit">Delegar caso</button>
+        </form>
+        <!-- Tarjeta para decidir la solicitud de delegación: el Admin elige el destino (por defecto, el sugerido). -->
+        <div class="banner-critico" th:if="${solicitudDelegarPendiente != null and caso.puedeDelegar()}">
+            <strong>Decidir la solicitud de delegación.</strong>
+            <form th:action="@{/solicitudes/{id}/resolver(id=${solicitudDelegarPendiente.id()})}" method="post" class="formulario">
+                <input type="hidden" name="volverAPqrs" th:value="${caso.pqrs().id}">
+                <label for="destinoDecision">Operador destino</label>
+                <select id="destinoDecision" name="operadorDestinoId">
+                    <option th:each="o : ${caso.operadoresDestino()}" th:value="${o.id()}" th:text="${o.nombre()}">Operador</option>
+                </select>
+                <label for="notaDelegarDecision">Nota de la decisión (obligatoria al rechazar)</label>
+                <textarea id="notaDelegarDecision" name="nota" rows="2"></textarea>
+                <button class="boton" type="submit" name="aceptar" value="true">Aceptar y delegar</button>
+                <button class="boton secundario" type="submit" name="aceptar" value="false">Rechazar</button>
+            </form>
+        </div>
+    </th:block>
 
     <th:block th:if="${caso.resolucion() != null}">
         <h3>Resolución</h3>

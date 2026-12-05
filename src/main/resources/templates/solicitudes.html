@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APOLO · Solicitudes</title>
+    <link rel="stylesheet" th:href="@{/css/apolo.css}">
+</head>
+<body>
+<header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
+<main>
+    <p><a th:href="@{/}">← Volver a la bandeja</a></p>
+    <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
+    <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
+
+    <h2>Solicitudes de escalar y delegar</h2>
+    <p class="nota">Solo el Admin decide. Aceptar ejecuta la acción; rechazar exige una nota y el caso no cambia.</p>
+
+    <h3>Pendientes</h3>
+    <p class="nota" th:if="${#lists.isEmpty(pendientes)}">No hay solicitudes pendientes.</p>
+    <div class="tabla-scroll" th:unless="${#lists.isEmpty(pendientes)}">
+        <table>
+            <thead>
+            <tr>
+                <th>Caso</th>
+                <th>Tipo</th>
+                <th>Solicitante</th>
+                <th>Motivo</th>
+                <th>Sugerido</th>
+                <th>Decisión</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="s : ${pendientes}">
+                <td><a th:href="@{/pqrs/{id}(id=${s.pqrsId()})}"
+                       th:text="${s.radicado() != null} ? ${s.radicado()} : ('#' + ${s.pqrsId()})">PQRS-...</a></td>
+                <td th:text="${s.tipo().etiqueta}">Escalamiento</td>
+                <td th:text="${s.solicitante()}">Operador Uno</td>
+                <td th:text="${s.motivo()}">Motivo</td>
+                <td th:text="${s.operadorSugerido() != null} ? ${s.operadorSugerido()} : '—'">—</td>
+                <td>
+                    <form th:action="@{/solicitudes/{id}/resolver(id=${s.id()})}" method="post" class="formulario">
+                        <textarea name="nota" rows="2" placeholder="Nota (obligatoria al rechazar)"></textarea>
+                        <button class="boton" type="submit" name="aceptar" value="true">Aceptar</button>
+                        <button class="boton secundario" type="submit" name="aceptar" value="false">Rechazar</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h3>Historial</h3>
+    <p class="nota" th:if="${#lists.isEmpty(historial)}">Todavía no hay solicitudes.</p>
+    <div class="tabla-scroll" th:unless="${#lists.isEmpty(historial)}">
+        <table>
+            <thead>
+            <tr>
+                <th>Caso</th>
+                <th>Tipo</th>
+                <th>Estado</th>
+                <th>Solicitante</th>
+                <th>Motivo</th>
+                <th>Resuelta por</th>
+                <th>Nota de la decisión</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="s : ${historial}">
+                <td><a th:href="@{/pqrs/{id}(id=${s.pqrsId()})}"
+                       th:text="${s.radicado() != null} ? ${s.radicado()} : ('#' + ${s.pqrsId()})">PQRS-...</a></td>
+                <td th:text="${s.tipo().etiqueta}">Escalamiento</td>
+                <td th:text="${s.estado().etiqueta}">Pendiente</td>
+                <td th:text="${s.solicitante()}">Operador Uno</td>
+                <td th:text="${s.motivo()}">Motivo</td>
+                <td th:text="${s.resueltaPor() != null} ? ${s.resueltaPor()} : '—'">—</td>
+                <td th:text="${s.notaDecision() != null} ? ${s.notaDecision()} : '—'">—</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

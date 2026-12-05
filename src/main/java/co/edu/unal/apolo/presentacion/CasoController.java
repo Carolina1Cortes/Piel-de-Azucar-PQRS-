@@ -22,12 +22,14 @@ import jakarta.validation.Valid;
 
 import co.edu.unal.apolo.dominio.CategoriaResolucion;
 import co.edu.unal.apolo.dominio.PasoProtocolo;
+import co.edu.unal.apolo.dominio.TipoSolicitud;
 import co.edu.unal.apolo.servicios.ArchivoAdjunto;
 import co.edu.unal.apolo.servicios.PqrsService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 import co.edu.unal.apolo.servicios.RespuestaSugerida;
 import co.edu.unal.apolo.servicios.RespuestaSugeridaService;
 import co.edu.unal.apolo.servicios.RespuestaSugeridaService.SugerenciaPlantilla;
+import co.edu.unal.apolo.servicios.SolicitudService;
 
 /** Pantalla de un caso: ver la conversación, tomar el caso, completar el protocolo crítico, responder, resolver y agregar notas internas. Las reglas viven en PqrsService. */
 @Controller
@@ -36,10 +38,13 @@ public class CasoController {
 
     private final PqrsService pqrsService;
     private final RespuestaSugeridaService respuestaSugeridaService;
+    private final SolicitudService solicitudService;
 
-    public CasoController(PqrsService pqrsService, RespuestaSugeridaService respuestaSugeridaService) {
+    public CasoController(PqrsService pqrsService, RespuestaSugeridaService respuestaSugeridaService,
+                          SolicitudService solicitudService) {
         this.pqrsService = pqrsService;
         this.respuestaSugeridaService = respuestaSugeridaService;
+        this.solicitudService = solicitudService;
     }
 
     @GetMapping("/{id}")
@@ -217,6 +222,49 @@ public class CasoController {
         return "redirect:/pqrs/" + id;
     }
 
+    /** Un Operador solicita escalar el caso (M22b, CU-04-HU-03): el Admin lo decide después. */
+    @PostMapping("/{id}/solicitar/escalar")
+    public String solicitarEscalamiento(@PathVariable Long id,
+                                        @Valid @ModelAttribute("solicitarEscalarFormulario") SolicitudEscalamientoFormulario formulario,
+                                        BindingResult errores,
+                                        Principal principal,
+                                        Model model,
+                                        RedirectAttributes redireccion) {
+        if (errores.hasErrors()) {
+            cargarCaso(id, principal, model);
+            return "caso";
+        }
+        try {
+            solicitudService.solicitarEscalamiento(id, principal.getName(), formulario.getMotivo());
+            redireccion.addFlashAttribute("mensajeOk", "Solicitud de escalamiento enviada. Un Admin la revisará.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/pqrs/" + id;
+    }
+
+    /** Un Operador solicita delegar el caso (M22b, CU-04-HU-04): el Admin elige el destino y lo decide. */
+    @PostMapping("/{id}/solicitar/delegar")
+    public String solicitarDelegacion(@PathVariable Long id,
+                                      @Valid @ModelAttribute("solicitarDelegarFormulario") SolicitudDelegacionFormulario formulario,
+                                      BindingResult errores,
+                                      Principal principal,
+                                      Model model,
+                                      RedirectAttributes redireccion) {
+        if (errores.hasErrors()) {
+            cargarCaso(id, principal, model);
+            return "caso";
+        }
+        try {
+            solicitudService.solicitarDelegacion(id, principal.getName(), formulario.getMotivo(),
+                    formulario.getOperadorSugeridoId());
+            redireccion.addFlashAttribute("mensajeOk", "Solicitud de delegación enviada. Un Admin la revisará.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
+        }
+        return "redirect:/pqrs/" + id;
+    }
+
     /** Confirma la respuesta automática propuesta (M22, CU-02-HU-04): la envía y deja el caso en atención. */
     @PostMapping("/{id}/automatizacion/confirmar")
     public String confirmarAutomatizacion(@PathVariable Long id, Principal principal,
@@ -269,6 +317,11 @@ public class CasoController {
         model.addAttribute("automatizacionPropuesta", pqrsService.propuestaAutomatizacion(id).orElse(null));
         model.addAttribute("sugerida", respuestaSugeridaService.sugerir(id).orElse(null));
         model.addAttribute("sugerenciasPlantilla", respuestaSugeridaService.sugerirPlantillas(id));
+        // M22b: solicitudes pendientes de este caso (el aviso para el Operador y la tarjeta para el Admin).
+        model.addAttribute("solicitudEscalarPendiente",
+                solicitudService.pendienteDeCaso(id, TipoSolicitud.ESCALAR).orElse(null));
+        model.addAttribute("solicitudDelegarPendiente",
+                solicitudService.pendienteDeCaso(id, TipoSolicitud.DELEGAR).orElse(null));
         if (!model.containsAttribute("formulario")) {
             model.addAttribute("formulario", new RespuestaFormulario());
         }
@@ -280,6 +333,12 @@ public class CasoController {
         }
         if (!model.containsAttribute("escalarFormulario")) {
             model.addAttribute("escalarFormulario", new EscalarFormulario());
+        }
+        if (!model.containsAttribute("solicitarEscalarFormulario")) {
+            model.addAttribute("solicitarEscalarFormulario", new SolicitudEscalamientoFormulario());
+        }
+        if (!model.containsAttribute("solicitarDelegarFormulario")) {
+            model.addAttribute("solicitarDelegarFormulario", new SolicitudDelegacionFormulario());
         }
     }
 }
