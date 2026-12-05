@@ -23,6 +23,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import co.edu.unal.apolo.dominio.Adjunto;
 import co.edu.unal.apolo.dominio.Canal;
@@ -163,69 +167,63 @@ class PqrsServiceTest {
         assertThat(detalle.bitacora().get(0).usuario()).isEqualTo("Operador Uno");
     }
 
-    // ---------- visibilidad por rol (CU-03-HU-08)
+    // ---------- buscar: paginación y mapeo (la matriz de filtros, orden y rol se prueba sobre H2 en PqrsBusquedaRepositorioTest)
 
     @Test
-    void listarParaUnAdminDevuelveTodosLosCasos() {
-        Usuario admin = usuario(1L, Rol.ADMIN, false);
+    void buscarDevuelveUnaPaginaDeResumenConLosDiasHabilesCalculados() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
         Pqrs uno = pqrs(1L, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, null);
-        Pqrs dos = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, usuario(5L, Rol.OPERADOR, false));
-        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(admin));
-        when(pqrsRepository.findAllConDetalle()).thenReturn(List.of(uno, dos));
+        uno.setFechaLimite(LocalDate.of(2026, 11, 12));
+        Pqrs dos = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        dos.setFechaLimite(LocalDate.of(2026, 11, 3));
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+        when(pqrsRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(uno, dos)));
         when(diasHabiles.diasHabilesRestantes(HOY, uno.getFechaLimite())).thenReturn(4);
-        when(diasHabiles.diasHabilesRestantes(HOY, dos.getFechaLimite())).thenReturn(2);
+        when(diasHabiles.diasHabilesRestantes(HOY, dos.getFechaLimite())).thenReturn(-1);
 
-        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, false);
+        Page<ResumenPqrs> pagina = servicio.buscar(FiltroPqrs.vacio(), CORREO_OPERADOR, 0);
 
-        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(uno, dos);
-        verify(pqrsRepository, never()).findVisiblesParaOperadorConDetalle(any());
+        assertThat(pagina.getContent()).extracting(ResumenPqrs::pqrs).containsExactly(uno, dos);
+        assertThat(pagina.getContent().get(0).diasHabilesRestantes()).isEqualTo(4);
+        assertThat(pagina.getContent().get(1).vencida()).isTrue();
     }
 
     @Test
-    void listarSoloCriticasParaUnAdminUsaElFiltroDePrioridad() {
-        Usuario admin = usuario(1L, Rol.ADMIN, false);
-        Pqrs critica = pqrs(2L, Prioridad.CRITICA, EstadoPqrs.PENDIENTE, null);
-        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(admin));
-        when(pqrsRepository.findByPrioridadConDetalle(Prioridad.CRITICA)).thenReturn(List.of(critica));
-        when(diasHabiles.diasHabilesRestantes(HOY, critica.getFechaLimite())).thenReturn(-1);
-
-        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, true);
-
-        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(critica);
-        verify(pqrsRepository, never()).findAllConDetalle();
-        verify(pqrsRepository, never()).findVisiblesParaOperadorPorPrioridadConDetalle(any(), any());
-    }
-
-    @Test
-    void listarParaUnOperadorUsaElFinderDeVisiblesConSuId() {
+    void buscarPideLaPaginaDe20YNuncaUnaPaginaNegativa() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs sinAsignar = pqrs(1L, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, null);
-        Pqrs suyo = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
         when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
-        when(pqrsRepository.findVisiblesParaOperadorConDetalle(2L)).thenReturn(List.of(sinAsignar, suyo));
-        when(diasHabiles.diasHabilesRestantes(HOY, sinAsignar.getFechaLimite())).thenReturn(4);
-        when(diasHabiles.diasHabilesRestantes(HOY, suyo.getFechaLimite())).thenReturn(2);
+        when(pqrsRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
 
-        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, false);
+        servicio.buscar(FiltroPqrs.vacio(), CORREO_OPERADOR, -5);
 
-        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(sinAsignar, suyo);
-        verify(pqrsRepository, never()).findAllConDetalle();
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(pqrsRepository).findAll(any(Specification.class), captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isZero();
+        assertThat(captor.getValue().getPageSize()).isEqualTo(20);
     }
 
     @Test
-    void listarSoloCriticasParaUnOperadorUsaElFinderCriticoConSuId() {
+    void buscarConUnFiltroNuloUsaElFiltroVacio() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
-        Pqrs critica = pqrs(2L, Prioridad.CRITICA, EstadoPqrs.PENDIENTE, null);
         when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
-        when(pqrsRepository.findVisiblesParaOperadorPorPrioridadConDetalle(2L, Prioridad.CRITICA))
-                .thenReturn(List.of(critica));
-        when(diasHabiles.diasHabilesRestantes(HOY, critica.getFechaLimite())).thenReturn(-2);
+        when(pqrsRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
 
-        List<ResumenPqrs> filas = servicio.listarParaUsuario(CORREO_OPERADOR, true);
+        Page<ResumenPqrs> pagina = servicio.buscar(null, CORREO_OPERADOR, 0);
 
-        assertThat(filas).extracting(ResumenPqrs::pqrs).containsExactly(critica);
-        verify(pqrsRepository, never()).findVisiblesParaOperadorConDetalle(any());
-        verify(pqrsRepository, never()).findByPrioridadConDetalle(any());
+        assertThat(pagina.getContent()).isEmpty();
+        verify(pqrsRepository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void buscarLanzaSiElUsuarioNoExiste() {
+        when(usuarioRepository.findByCorreo("fantasma@pieldeazucar.co")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.buscar(FiltroPqrs.vacio(), "fantasma@pieldeazucar.co", 0))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+        verify(pqrsRepository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 
     @Test

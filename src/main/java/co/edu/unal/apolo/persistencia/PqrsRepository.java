@@ -7,12 +7,27 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.repository.query.Param;
 
 /** Acceso a datos de Pqrs. Spring Data genera la implementación. */
-public interface PqrsRepository extends JpaRepository<Pqrs, Long> {
+public interface PqrsRepository extends JpaRepository<Pqrs, Long>, JpaSpecificationExecutor<Pqrs> {
+
+    /**
+     * Búsqueda paginada de la bandeja (CU-01-HU-03, M16): combina los filtros de {@code specification} con la
+     * visibilidad por rol que arma {@link co.edu.unal.apolo.servicios.PqrsService#buscar}. Carga cliente, tipo de
+     * consulta y responsable en la misma consulta con un grafo de entidad, para evitar el N+1 al pintar la página
+     * (no se pueden usar {@code join fetch} con {@link Pageable}).
+     */
+    @Override
+    @EntityGraph(attributePaths = {"cliente", "tipoConsulta", "responsable"})
+    Page<Pqrs> findAll(Specification<Pqrs> specification, Pageable pageable);
 
     Optional<Pqrs> findByIdExterno(String idExterno);
 
