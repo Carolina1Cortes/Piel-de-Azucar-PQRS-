@@ -46,22 +46,27 @@
         <label for="cuerpo">Cuerpo</label>
         <textarea id="cuerpo" rows="8" th:field="*{cuerpo}"></textarea>
         <p class="error-campo" th:if="${#fields.hasErrors('cuerpo')}" th:errors="*{cuerpo}">Error</p>
-        <p class="nota">Variables dinámicas disponibles para el asunto y el cuerpo:</p>
+        <p class="nota">Variables dinámicas disponibles. Haz clic en una para insertarla donde tengas el cursor:</p>
         <ul class="variables">
-            <li th:each="v : ${variables}"><code th:text="${v.marcador}">{nombre}</code>
+            <li th:each="v : ${variables}">
+                <button type="button" class="chip-variable" th:attr="data-insertar=${v.marcador}" title="Insertar en el texto">
+                    <code th:text="${v.marcador}">{nombre}</code></button>
                 <span class="nota" th:text="${v.etiqueta}">Nombre de la persona cliente</span></li>
         </ul>
 
-        <button class="boton" type="submit">Guardar plantilla</button>
+        <div class="formulario-acciones">
+            <button class="boton" type="submit">Guardar plantilla</button>
+            <a class="boton secundario" th:href="@{/plantillas}">Cancelar</a>
+        </div>
     </form>
 
-    <section th:if="${plantillaId != null}">
+    <section class="tarjeta tarjeta-estrecha" th:if="${plantillaId != null}">
         <h3>Archivos adjuntos</h3>
         <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
         <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
         <p class="nota">Se envían junto con la respuesta cuando un agente usa esta plantilla en un caso.</p>
 
-        <ul th:if="${!#lists.isEmpty(adjuntos)}">
+        <ul class="lista-adjuntos" th:if="${!#lists.isEmpty(adjuntos)}">
             <li th:each="a : ${adjuntos}">
                 <a th:href="@{/plantillas/{id}/adjuntos/{adjuntoId}(id=${plantillaId},adjuntoId=${a.id})}"
                    th:text="${a.nombreArchivo}">guia_modo_de_uso.pdf</a>

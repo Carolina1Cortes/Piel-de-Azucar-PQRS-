@@ -399,3 +399,237 @@ textarea:disabled, input:disabled, select:disabled { background: #EEE; color: #8
     text-transform: uppercase; letter-spacing: .06em; font-size: 10px; color: var(--texto-suave); font-weight: 700;
 }
 .lista-notificaciones > li.no-leida .campana-item { font-weight: 600; }
+
+/* =====================================================================
+   DISEÑO FINAL (M21 y M23) · Claude
+   Pantalla del caso compacta, bandeja sin cortes y resto de pantallas con el mismo estilo.
+   ===================================================================== */
+
+/* ---------- Ajustes generales ---------- */
+main { max-width: 1280px; padding: 1.25rem 1.5rem; }
+main > h2:first-of-type, main > .cabecera-pagina h2 { font-size: 1.35rem; margin: .25rem 0 .35rem; }
+main > p > a[href] { font-size: .85rem; text-decoration: none; }
+main > p > a[href]:hover { text-decoration: underline; }
+
+/* Formularios sueltos de página: tarjeta blanca, ancho cómodo. */
+main > form.formulario {
+    background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio);
+    padding: 20px 24px; max-width: 640px; margin: .8rem 0 1.5rem; box-shadow: var(--sombra);
+}
+main > form.formulario .mensaje { margin: 0 0 .6rem; }
+.formulario-acciones { display: flex; gap: .6rem; align-items: center; margin-top: 1rem; }
+.formulario-acciones .boton { margin-top: 0 !important; }
+
+/* Filtro en una sola fila (estadísticas). */
+main > form.formulario.formulario-fila {
+    max-width: none; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1rem; padding: 12px 16px;
+}
+.formulario-fila label { margin: 0; }
+.formulario-fila input[type=date] { width: auto; }
+.formulario-fila .boton { margin: 0; align-self: flex-end; }
+
+/* Tablas más compactas y legibles. */
+th, td { padding: .5rem .7rem; }
+th { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #FBF7F8; }
+tfoot .totales td { font-weight: 700; background: #FAFAFA; border-top: 2px solid var(--borde); }
+.tabla-plantillas td, .tabla-solicitudes td { white-space: normal; }
+.acciones .boton { padding: .35rem .7rem; font-size: .82rem; }
+
+/* Barra de filtros de las listas de administración. */
+nav.filtros { margin: .6rem 0 .8rem; }
+nav.filtros a.boton { margin-left: 0; }
+nav.filtros a.boton:last-child { margin-left: auto; }
+
+/* Estado en texto de las tablas (Activa/Inactiva, Activo/Bloqueado). */
+.estado-texto { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: 12px; background: #F2F2F2; color: var(--texto-suave); }
+.estado-texto.ok { background: var(--baja-fondo); color: var(--baja-texto); }
+.estado-texto.apagado { background: #EEE; color: #777; }
+
+/* Variables dinámicas de la plantilla: botones que insertan el marcador. */
+.variables .chip-variable {
+    display: inline-flex; align-items: center; gap: .4rem; background: var(--marca-suave); border: 1px solid var(--marca);
+    border-radius: 999px; padding: .15rem .6rem; cursor: pointer; font: inherit; font-size: .82rem; color: var(--texto);
+}
+.variables .chip-variable:hover { background: var(--marca); color: #fff; }
+.variables .chip-variable code { background: transparent; padding: 0; }
+.variables li { display: inline-flex; align-items: center; gap: .3rem; }
+.lista-adjuntos { list-style: none; margin: .3rem 0 .6rem; padding: 0; }
+.lista-adjuntos li { padding: .35rem 0; border-bottom: 1px solid var(--borde); }
+
+/* ---------- Bandeja: sin cortes ni filas desalineadas ---------- */
+.tabla-bandeja th, .tabla-bandeja td { padding: .5rem .6rem; }
+.tabla-bandeja td { white-space: normal; vertical-align: middle; }
+.tabla-bandeja td:first-child, .tabla-bandeja td:nth-child(5), .tabla-bandeja td:nth-child(6) { white-space: nowrap; }
+.tabla-bandeja .celda-cliente { display: flex; align-items: center; gap: .6rem; min-width: 220px; }
+td.celda-cliente-td { min-width: 240px; }
+.cliente-sub { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabla-bandeja .plazo { white-space: normal; }
+
+/* ---------- Pantalla del caso (M21) ---------- */
+.pagina-caso { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.pagina-caso .barra-superior { flex: 0 0 auto; }
+.pagina-caso main.caso-main {
+    flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1500px; padding: 12px 16px;
+    display: flex; flex-direction: column;
+}
+.caso-main > .mensaje { margin: 0 0 8px; padding: .45rem .8rem; flex: 0 0 auto; }
+.caso-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; }
+
+/* Columna izquierda */
+.caso-centro {
+    display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+    background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra);
+}
+.caso-cabecera { display: flex; align-items: center; gap: .75rem; padding: 10px 14px; border-bottom: 1px solid var(--borde); flex: 0 0 auto; }
+.avatar-caso {
+    width: 38px; height: 38px; min-width: 38px; border-radius: 50%; background: var(--marca); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem;
+}
+.caso-cabecera-texto { flex: 1 1 auto; min-width: 0; }
+.caso-cabecera-texto h2 { margin: 0; font-size: 1rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caso-volver { text-decoration: none; margin-right: .3rem; color: var(--texto-suave); }
+.caso-cliente { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caso-etiquetas { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Menú de acciones ⋯ */
+.menu-acciones { position: relative; }
+.menu-acciones > summary {
+    list-style: none; cursor: pointer; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--borde); border-radius: var(--radio-chico); font-size: 1.1rem; line-height: 1; background: var(--tarjeta);
+}
+.menu-acciones > summary::-webkit-details-marker { display: none; }
+.menu-acciones > summary:hover { background: var(--marca-suave); }
+.menu-acciones-panel {
+    position: absolute; right: 0; top: calc(100% + .3rem); z-index: 25; min-width: 210px; padding: .3rem;
+    background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: 0 6px 20px rgba(0,0,0,.08);
+    display: flex; flex-direction: column;
+}
+.menu-acciones-panel button {
+    text-align: left; background: none; border: 0; padding: .5rem .7rem; font: inherit; cursor: pointer;
+    border-radius: var(--radio-chico); color: var(--texto);
+}
+.menu-acciones-panel button:hover { background: var(--marca-suave); }
+
+/* Aviso de automatización pausada */
+.caso-centro .banner-critico {
+    display: flex; gap: .6rem; align-items: center; margin: 0; padding: .5rem 14px; border-radius: 0; font-size: .85rem;
+    background: #F2F2F2; border: 0; border-bottom: 1px solid var(--borde); border-left: 4px solid var(--error-texto); color: var(--texto);
+    flex: 0 0 auto;
+}
+.caso-centro .banner-critico .icono { width: 20px; height: 20px; min-width: 20px; }
+
+/* Pestañas */
+.tabs { display: flex; gap: .2rem; padding: 0 10px; border-bottom: 1px solid var(--borde); flex: 0 0 auto; }
+.tab {
+    background: none; border: 0; border-bottom: 2px solid transparent; padding: .55rem .8rem; font: inherit; cursor: pointer;
+    color: var(--texto-suave); margin-bottom: -1px;
+}
+.tab:hover { color: var(--texto); }
+.tab.activa { color: var(--texto); border-bottom-color: var(--marca-oscuro); font-weight: 600; }
+.tab-contador { background: #EEE; border-radius: 999px; padding: 0 .4rem; font-size: 11px; color: var(--texto-suave); }
+.js .tab-panel:not(.activa) { display: none; }
+.tab-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.tab-contenido { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+
+/* Conversación */
+.conversacion { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 14px; background: #FAFAFA; }
+.caso-chip { text-align: center; margin: 4px 0 8px; }
+.chip-categoria { background: #fff; border: 1px solid var(--borde); color: var(--texto-suave); }
+.conversacion .burbuja { margin: .4rem 0; max-width: 78%; padding: .5rem .8rem; }
+.conversacion .burbuja.entrante { background: #EFEFEF; margin-right: auto; }
+.conversacion .burbuja.saliente { background: #fff; margin-left: auto; }
+.conversacion .burbuja p { margin: .25rem 0 0; }
+
+/* Compositor fijo abajo */
+.compositor { flex: 0 0 auto; border-top: 1px solid var(--borde); padding: 8px 14px 10px; background: var(--tarjeta); }
+.compositor > .nota { margin: 0 0 6px; }
+.sugerencias { max-height: 70px; overflow-y: auto; }
+.sugerencias:empty { display: none; }
+.compositor .sugerencia { padding: .3rem .6rem; margin: 0 0 .3rem; font-size: .85rem; gap: .5rem; }
+.compositor .sugerencia .boton { padding: .25rem .6rem; font-size: .8rem; }
+.compositor > .nota:empty { display: none; }
+.compositor > p.nota + .sugerencias { margin-top: 0; }
+.compositor-form { display: flex; flex-direction: column; gap: 6px; margin: 0; max-width: none; }
+.compositor-form input[type=text] { padding: .3rem .6rem; }
+.compositor-form { gap: 4px; }
+.compositor-form textarea { resize: vertical; min-height: 52px; max-height: 140px; }
+.compositor-barra { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.compositor-adjuntos { min-width: 0; }
+.compositor-adjuntos .nota { margin: 0; font-size: .72rem; line-height: 1.3; }
+.compositor-adjuntos input[type=file] { font-size: .8rem; max-width: 100%; }
+.compositor-adjuntos input[type=file]::file-selector-button { padding: .25rem .7rem; font-size: .8rem; }
+.compositor-barra .boton { margin: 0; align-self: flex-end; white-space: nowrap; }
+
+/* Notas internas */
+.lista-notas { list-style: none; margin: 0 0 .8rem; padding: 0; }
+.lista-notas li { padding: .5rem 0; border-bottom: 1px solid var(--borde); display: flex; flex-direction: column; gap: .15rem; }
+.nota-texto { white-space: pre-wrap; }
+.formulario-nota { max-width: none; margin: .4rem 0 0; }
+.formulario-nota label { margin-top: 0; }
+
+/* Historial: tabla ordenada dentro de la pestaña */
+.tab-contenido .tabla-scroll { border: 0; }
+.tab-contenido td:last-child { white-space: normal; }
+
+/* Columna derecha */
+.caso-panel { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.caso-panel .tarjeta, .caso-panel .banner-critico { margin: 0; }
+.caso-card { padding: 12px 14px; }
+.caso-card h3 { margin: 0 0 .5rem; font-size: .95rem; }
+.caso-panel .titulo-tarjeta { margin-bottom: .4rem; }
+.caso-radicado { margin: 0 0 .5rem; font-weight: 700; font-size: 1.05rem; }
+.caso-activo .boton { width: 100%; text-align: center; }
+.boton-bloque { width: 100%; text-align: center; }
+.caso-panel .banner-critico { padding: .6rem .8rem; font-size: .85rem; border-radius: var(--radio); }
+.caso-panel .banner-critico .datos { grid-template-columns: 1fr; border: 0; padding: .4rem 0 0; margin: 0; background: transparent; }
+.caso-panel .banner-critico .datos dd { white-space: pre-wrap; max-height: 110px; overflow-y: auto; }
+.caso-panel .banner-critico .acciones { flex-wrap: wrap; margin-top: .4rem; }
+.caso-panel .banner-critico .acciones .boton { padding: .35rem .7rem; font-size: .82rem; }
+.datos-panel, .caso-panel .datos { grid-template-columns: max-content 1fr; gap: .25rem .8rem; padding: 0; border: 0; margin: 0; font-size: .85rem; }
+.datos-panel dt { font-size: .78rem; }
+.datos-panel dd { word-break: break-word; }
+.protocolo { margin: 0; padding: 0; font-size: .85rem; }
+.protocolo li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem; padding: .3rem 0; border-bottom: 1px solid var(--borde); margin: 0; }
+.protocolo li:last-child { border-bottom: 0; }
+.protocolo .boton { padding: .25rem .6rem; font-size: .78rem; }
+.solicitud-resumen { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; padding: .3rem 0; }
+.solicitud-resumen + .solicitud-resumen { border-top: 1px solid var(--borde); padding-top: .5rem; }
+.solicitud-resumen .boton { align-self: flex-start; padding: .3rem .7rem; font-size: .8rem; }
+
+/* Cuadros emergentes */
+dialog.modal {
+    border: 1px solid var(--borde); border-radius: var(--radio); padding: 0; width: min(520px, 92vw); max-height: 88vh;
+    background: var(--tarjeta); color: var(--texto); box-shadow: 0 20px 50px rgba(0,0,0,.2);
+}
+dialog.modal::backdrop { background: rgba(0,0,0,.35); }
+.modal-cabecera { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--tarjeta); }
+.modal-cabecera h3 { margin: 0; font-size: 1rem; }
+.modal-cuerpo { padding: 14px 16px 18px; overflow-y: auto; }
+.modal-cuerpo .formulario { margin: .4rem 0 .8rem; max-width: none; }
+.modal-cuerpo .banner-critico { margin: .8rem 0 0; }
+.modal-cuerpo .formulario .boton + .boton { margin-left: .4rem; }
+
+/* ---------- Responsive de la pantalla del caso ---------- */
+@media (max-width: 900px) {
+    .pagina-caso { height: auto; overflow: visible; }
+    .pagina-caso main.caso-main { display: block; padding: 10px; }
+    .caso-layout { display: block; }
+    .caso-centro { min-height: 70vh; margin-bottom: 10px; }
+    .conversacion { max-height: 55vh; }
+    .caso-panel { overflow: visible; }
+    .caso-cabecera { flex-wrap: wrap; }
+    .caso-etiquetas { order: 3; justify-content: flex-start; }
+    .conversacion .burbuja { max-width: 92%; }
+    .compositor-barra { flex-direction: column; align-items: stretch; }
+}
+
+/* Barra de filtros de la bandeja: cabe en una sola fila en pantallas anchas. */
+.filtros-campos { gap: .4rem; }
+.filtros-campos select { min-width: 118px; max-width: 170px; }
+.filtros-campos .campo-buscar { min-width: 200px; flex: 1 1 200px; }
+@media (max-width: 720px) { .filtros-campos select { max-width: none; } }
+
+.tarjeta-estrecha { max-width: 640px; padding: 4px 24px 16px; }
+.tarjeta-estrecha h3 { margin-top: 1rem; }

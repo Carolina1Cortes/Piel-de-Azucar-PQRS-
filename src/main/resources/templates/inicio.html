@@ -18,7 +18,7 @@
 
     <!-- Barra de filtros compacta (una sola fila; en celular se pliega). GET para que los filtros queden en la URL. -->
     <form class="barra-filtros" method="get" th:action="@{/}" th:object="${filtro}">
-        <details class="filtros-plegable">
+        <details class="filtros-plegable" open>
             <summary class="filtros-resumen boton secundario">Filtros</summary>
             <div class="filtros-campos">
                 <label class="campo-buscar">
@@ -144,12 +144,14 @@
                     <a class="enlace-fila" th:href="@{/pqrs/{id}(id=${r.pqrs().id})}"
                        th:text="${r.pqrs().radicado != null} ? ${r.pqrs().radicado} : ('#' + ${r.pqrs().id})">PQRS-2026-000001</a>
                 </td>
-                <td class="celda-cliente">
+                <td>
+                    <div class="celda-cliente">
                     <span class="avatar-fila" th:text="${#strings.substring(r.pqrs().cliente.nombre + ' ', 0, 1).toUpperCase()}">C</span>
                     <span class="cliente-asunto">
                         <span class="cliente-nombre" th:text="${r.pqrs().cliente.nombre}">Cliente</span>
                         <span class="cliente-sub" th:text="${r.pqrs().asunto}">Asunto</span>
                     </span>
+                    </div>
                 </td>
                 <td th:text="${r.pqrs().tipoConsulta.categoria.etiqueta}">Categoría</td>
                 <td><span class="etiqueta etiqueta-sm" th:text="${r.pqrs().tipoConsulta.automatizacion.etiqueta}">Asistida</span></td>

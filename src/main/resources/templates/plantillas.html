@@ -39,7 +39,7 @@
                 <td><a th:href="@{/plantillas/{id}(id=${p.id})}" th:text="${p.nombre}">Estado de pedido</a></td>
                 <td th:text="${p.categoria != null} ? ${p.categoria.etiqueta} : '—'">Pedidos</td>
                 <td th:text="${p.asunto}">Asunto</td>
-                <td th:text="${p.activa} ? 'Activa' : 'Inactiva'">Activa</td>
+                <td><span class="estado-texto" th:classappend="${p.activa} ? 'ok' : 'apagado'" th:text="${p.activa} ? 'Activa' : 'Inactiva'">Activa</span></td>
                 <td>
                     <div class="acciones">
                         <a class="boton secundario" th:href="@{/plantillas/{id}(id=${p.id})}">Editar</a>

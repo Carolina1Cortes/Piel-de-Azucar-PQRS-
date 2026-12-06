@@ -37,7 +37,7 @@
                 <td><a th:href="@{/operadores/{id}(id=${u.id})}" th:text="${u.nombre}">Paula</a></td>
                 <td th:text="${u.correo}">paula@pieldeazucar.co</td>
                 <td th:text="${u.rol.etiqueta}">Admin</td>
-                <td th:text="${u.bloqueado} ? 'Bloqueado' : 'Activo'">Activo</td>
+                <td><span class="estado-texto" th:classappend="${u.bloqueado} ? 'apagado' : 'ok'" th:text="${u.bloqueado} ? 'Bloqueado' : 'Activo'">Activo</span></td>
                 <td>
                     <div class="acciones" th:with="esYo=${u.correo == usuario}">
                         <a class="boton secundario" th:href="@{/operadores/{id}(id=${u.id})}">Editar</a>

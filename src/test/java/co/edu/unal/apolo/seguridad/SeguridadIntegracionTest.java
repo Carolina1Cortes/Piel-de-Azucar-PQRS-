@@ -40,6 +40,17 @@ class SeguridadIntegracionTest {
                 .andExpect(status().isOk());
     }
 
+    // El logo del inicio de sesión y el CSS/JS deben servirse sin sesión; si no, el login se ve roto (logo que no carga).
+    @Test
+    void losRecursosEstaticosDelLoginSeSirvenSinSesion() throws Exception {
+        mockMvc.perform(get("/img/logo-blanco.png"))
+                .andExpect(status().isOk());
+        for (String ruta : new String[] {"/css/apolo.css", "/js/apolo.js"}) {
+            mockMvc.perform(get(ruta))
+                    .andExpect(status().isOk());
+        }
+    }
+
     @Test
     void unOperadorConCredencialesValidasIngresa() throws Exception {
         mockMvc.perform(formLogin("/login").user("operador1@pieldeazucar.co").password("apolo2026"))
