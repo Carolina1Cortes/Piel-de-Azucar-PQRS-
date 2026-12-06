@@ -22,6 +22,7 @@ import co.edu.unal.apolo.dominio.Adjunto;
 import co.edu.unal.apolo.servicios.AdjuntoDescargable;
 import co.edu.unal.apolo.servicios.ArchivoAdjunto;
 import co.edu.unal.apolo.servicios.PlantillaAdjuntoService;
+import co.edu.unal.apolo.servicios.RecursoNoEncontradoException;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 
 /**
@@ -52,6 +53,24 @@ public class PlantillaAdjuntoController {
             redireccion.addFlashAttribute("mensajeError", e.getMessage());
         } catch (IOException e) {
             redireccion.addFlashAttribute("mensajeError", "No se pudo leer el archivo. Intenta de nuevo.");
+        }
+        return "redirect:/plantillas/" + plantillaId;
+    }
+
+    /**
+     * Quita un archivo de la plantilla (M22c, CU-05-HU-03). Solo Admin (SeguridadConfig). Si el adjunto no es de
+     * una plantilla, el servicio lanza {@link RecursoNoEncontradoException} y se traduce en 404 (ManejadorErrores),
+     * de modo que nunca se borra un adjunto que no corresponde. Redirige a la plantilla con un mensaje.
+     */
+    @PostMapping("/{adjuntoId}/eliminar")
+    public String eliminar(@PathVariable Long plantillaId,
+                           @PathVariable Long adjuntoId,
+                           RedirectAttributes redireccion) {
+        try {
+            plantillaAdjuntoService.eliminarAdjunto(adjuntoId);
+            redireccion.addFlashAttribute("mensajeOk", "Archivo quitado de la plantilla.");
+        } catch (ReglaNegocioException e) {
+            redireccion.addFlashAttribute("mensajeError", e.getMessage());
         }
         return "redirect:/plantillas/" + plantillaId;
     }

@@ -93,7 +93,9 @@ class SeguridadIntegracionTest {
                     .andExpect(status().isForbidden());
         }
         // Con token CSRF válido: el 403 se debe al rol, no a la falta de token.
-        for (String ruta : new String[] {"/plantillas", "/plantillas/1", "/plantillas/1/eliminar"}) {
+        // Incluye quitar un adjunto de plantilla (M22c): un Operador tampoco puede.
+        for (String ruta : new String[] {"/plantillas", "/plantillas/1", "/plantillas/1/eliminar",
+                "/plantillas/1/adjuntos/1000/eliminar"}) {
             mockMvc.perform(post(ruta).with(csrf())
                             .param("nombre", "Plantilla")
                             .param("categoria", "PEDIDOS")
