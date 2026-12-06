@@ -131,6 +131,16 @@ class InicioControllerTest {
                 .andExpect(content().string(containsString("Limpiar filtros")));
     }
 
+    // M22c: la barra de filtros arranca abierta (atributo open) para que no quede oculta en pantallas anchas.
+    @Test
+    void laBarraDeFiltrosSeRenderizaAbierta() throws Exception {
+        when(pqrsService.buscar(any(FiltroPqrs.class), anyString(), anyInt())).thenReturn(pagina(List.of()));
+
+        mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<details class=\"filtros-plegable\" open")));
+    }
+
     @Test
     void laColumnaAutomatizacionApareceComoEtiquetaYNoHayPestanas() throws Exception {
         when(pqrsService.buscar(any(FiltroPqrs.class), anyString(), anyInt())).thenReturn(pagina(List.of(

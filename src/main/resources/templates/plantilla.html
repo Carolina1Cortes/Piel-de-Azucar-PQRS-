@@ -70,6 +70,11 @@
             <li th:each="a : ${adjuntos}">
                 <a th:href="@{/plantillas/{id}/adjuntos/{adjuntoId}(id=${plantillaId},adjuntoId=${a.id})}"
                    th:text="${a.nombreArchivo}">guia_modo_de_uso.pdf</a>
+                <!-- M22c: quitar el archivo de la plantilla. Confirmación con onsubmit; no se rediseña. -->
+                <form th:action="@{/plantillas/{id}/adjuntos/{adjuntoId}/eliminar(id=${plantillaId},adjuntoId=${a.id})}"
+                      method="post" onsubmit="return confirm('¿Quitar este archivo de la plantilla?');">
+                    <button class="boton peligro" type="submit">Quitar</button>
+                </form>
             </li>
         </ul>
         <p class="nota" th:if="${#lists.isEmpty(adjuntos)}">Esta plantilla todavía no tiene archivos.</p>
