@@ -9,37 +9,57 @@
 <body class="pagina-caso">
 <header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
 <main class="caso-main">
-    <!--/* Pantalla del caso de dos paneles (M21, CU-03-HU-09): conversación a la izquierda y panel de acciones a la derecha. Solo cambia la distribución: formularios, rutas y reglas son los mismos. */-->
+    <!--/* Pantalla del caso compacta (M21, CU-03-HU-09): una sola pantalla de altura fija con desplazamiento interno.
+         Izquierda: cabecera, pestañas (Conversación, Notas internas, Historial). Derecha: tarjetas bajas.
+         Escalar, delegar y resolver se abren en cuadros <dialog> (static/js/apolo.js). Rutas, formularios y reglas
+         son los mismos de antes. */-->
     <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
     <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
 
     <div class="caso-layout">
-        <!-- ===== Columna izquierda: cabecera, conversación y respuesta ===== -->
+        <!-- ===== Columna izquierda ===== -->
         <section class="caso-centro">
             <div class="caso-cabecera">
                 <span class="avatar-caso" aria-hidden="true"
                       th:with="n=${#strings.trim(caso.pqrs().cliente.nombre)}, partes=${#strings.arraySplit(#strings.trim(caso.pqrs().cliente.nombre), ' ')}"
                       th:text="${#strings.isEmpty(n) ? '?' : #strings.toUpperCase(#strings.substring(partes[0],0,1)) + (partes.length > 1 and !#strings.isEmpty(partes[1]) ? #strings.toUpperCase(#strings.substring(partes[1],0,1)) : '')}">CR</span>
                 <div class="caso-cabecera-texto">
-                    <p class="nota caso-volver"><a th:href="@{/}">← Volver a la bandeja</a></p>
-                    <h2>Caso #<span th:text="${caso.pqrs().id}">1</span> · <span th:text="${caso.pqrs().asunto}">Asunto</span></h2>
+                    <h2><a class="caso-volver" th:href="@{/}" title="Volver a la bandeja" aria-label="Volver a la bandeja">←</a>
+                        Caso #<span th:text="${caso.pqrs().id}">1</span> · <span th:text="${caso.pqrs().asunto}">Asunto</span></h2>
                     <p class="nota caso-cliente"><span th:text="${caso.pqrs().cliente.nombre}">Cliente</span> · <span th:text="${caso.pqrs().canal.etiqueta}">Gmail</span> · <span th:text="${caso.pqrs().cliente.correo}">correo@ejemplo.com</span></p>
                 </div>
                 <div class="caso-etiquetas">
                     <span class="etiqueta" th:classappend="'prio-' + ${caso.pqrs().prioridad.name().toLowerCase()}" th:text="${caso.pqrs().prioridad.etiqueta}">Media</span>
                     <span class="etiqueta" th:classappend="'estado-' + ${caso.pqrs().estado.name().toLowerCase()}" th:text="${caso.pqrs().estado.etiqueta}">Pendiente</span>
                 </div>
+                <details class="menu-acciones">
+                    <summary aria-label="Más acciones" title="Más acciones">⋯</summary>
+                    <div class="menu-acciones-panel">
+                        <button type="button" data-abrir="dlg-escalar" th:text="${esAdmin} ? 'Escalar caso' : 'Solicitar escalamiento'">Escalar caso</button>
+                        <button type="button" data-abrir="dlg-delegar" th:text="${esAdmin} ? 'Delegar caso' : 'Solicitar delegación'">Delegar caso</button>
+                        <button type="button" data-tab-ir="notas">Agregar nota interna</button>
+                    </div>
+                </details>
             </div>
 
             <div class="banner-critico caso-aviso" th:if="${caso.criticoSinAsignar()}">
-        <strong>Automatización pausada.</strong>
-        Este es un caso crítico y nadie lo ha tomado. No se enviará ninguna respuesta automática:
-        toma el caso para poder responder a la persona cliente.
-    </div>
+                <svg th:replace="~{fragmentos :: icono('escudo')}"></svg>
+                <span><strong>Automatización pausada.</strong>
+                Este es un caso crítico y nadie lo ha tomado. No se enviará ninguna respuesta automática:
+                toma el caso para poder responder a la persona cliente.</span>
+            </div>
 
-            <div class="conversacion">
-                <div class="caso-chip"><span class="etiqueta chip-categoria" th:text="${caso.pqrs().tipoConsulta.categoria.etiqueta} + ' · ' + (${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—')">Pedidos · PQRS-2026-000001</span></div>
-                <div class="burbuja" th:each="m : ${caso.mensajes()}"
+            <div class="tabs" role="tablist">
+                <button type="button" class="tab activa" role="tab" data-tab="conversacion">Conversación</button>
+                <button type="button" class="tab" role="tab" data-tab="notas">Notas internas</button>
+                <button type="button" class="tab" role="tab" data-tab="historial">Historial <span class="tab-contador" th:text="${#lists.size(caso.bitacora())}">0</span></button>
+            </div>
+
+            <!-- ---------- Pestaña Conversación ---------- -->
+            <div class="tab-panel activa" data-tab-panel="conversacion">
+                <div class="conversacion">
+                    <div class="caso-chip"><span class="etiqueta chip-categoria" th:text="${caso.pqrs().tipoConsulta.categoria.etiqueta} + ' · ' + (${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—')">Pedidos · PQRS-2026-000001</span></div>
+                    <div class="burbuja" th:each="m : ${caso.mensajes()}"
          th:classappend="${m.direccion().name() == 'ENTRANTE'} ? 'entrante' : 'saliente'">
         <div class="burbuja-cabecera">
             <strong th:text="${m.direccion().etiqueta}">Entrante</strong>
@@ -54,12 +74,12 @@
         </ul>
     </div>
     <p class="nota" th:if="${#lists.isEmpty(caso.mensajes())}">Todavía no hay mensajes.</p>
-            </div>
+                </div>
 
-            <section class="tarjeta compositor">
-                <h3>Responder a la persona cliente</h3>
-    <p class="nota" th:if="${!caso.puedeResponder()}" th:text="${caso.motivoRespuestaBloqueada()}">Motivo</p>
-    <div class="sugerencia" th:if="${sugerida != null && caso.puedeResponder()}">
+                <div class="compositor">
+                    <p class="nota" th:if="${!caso.puedeResponder()}" th:text="${caso.motivoRespuestaBloqueada()}">Motivo</p>
+                    <div class="sugerencias">
+                        <div class="sugerencia" th:if="${sugerida != null && caso.puedeResponder()}">
         <span>
             <strong>Respuesta sugerida:</strong> <span th:text="${sugerida.nombre()}">Modo de uso</span>
         </span>
@@ -76,41 +96,97 @@
                th:href="@{/pqrs/{id}(id=${caso.pqrs().id},usarSugerida=true,plantillaId=${sp.sugerida().plantillaId()})}">Usar</a>
         </div>
     </th:block>
-    <form th:action="@{/pqrs/{id}/responder(id=${caso.pqrs().id})}" th:object="${formulario}" method="post"
-          enctype="multipart/form-data" class="formulario">
-        <input type="hidden" th:field="*{plantillaId}">
-        <label for="asunto">Asunto (opcional)</label>
-        <input id="asunto" type="text" th:field="*{asunto}" th:disabled="${!caso.puedeResponder()}">
+                    </div>
+                    <form th:action="@{/pqrs/{id}/responder(id=${caso.pqrs().id})}" th:object="${formulario}" method="post"
+                          enctype="multipart/form-data" class="compositor-form">
+                        <input type="hidden" th:field="*{plantillaId}">
+                        <label class="sr-only" for="asunto">Asunto (opcional)</label>
+                        <input id="asunto" type="text" placeholder="Asunto (opcional)" th:field="*{asunto}" th:disabled="${!caso.puedeResponder()}">
 
-        <label for="cuerpo">Mensaje</label>
-        <textarea id="cuerpo" rows="6" th:field="*{cuerpo}" th:disabled="${!caso.puedeResponder()}"></textarea>
-        <p class="error-campo" th:if="${#fields.hasErrors('cuerpo')}" th:errors="*{cuerpo}">Error</p>
-        <p class="error-campo" th:if="${#fields.hasErrors('asunto')}" th:errors="*{asunto}">Error</p>
+                        <label class="sr-only" for="cuerpo">Mensaje</label>
+                        <textarea id="cuerpo" rows="2" placeholder="Escribe la respuesta…" th:field="*{cuerpo}" th:disabled="${!caso.puedeResponder()}"></textarea>
+                        <p class="error-campo" th:if="${#fields.hasErrors('cuerpo')}" th:errors="*{cuerpo}">Error</p>
+                        <p class="error-campo" th:if="${#fields.hasErrors('asunto')}" th:errors="*{asunto}">Error</p>
 
-        <label for="adjuntos">Adjuntos (opcional)</label>
-        <input id="adjuntos" type="file" name="adjuntos" multiple
-               accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-               th:disabled="${!caso.puedeResponder()}">
-        <p class="nota">
-            Imágenes JPG o PNG y documentos PDF, hasta 5 archivos<span th:if="${caso.tamanoMaximoAdjuntos() != null}"
-                th:text="' y ' + ${caso.tamanoMaximoAdjuntos()} + ' en total por mensaje (' + ${caso.pqrs().canal.etiqueta} + ')'"> y 10 MB en total por mensaje (Gmail)</span>.
-        </p>
-        <p class="nota" th:if="${formulario.plantillaId != null && sugerida != null && !#lists.isEmpty(sugerida.adjuntos())}"
-           th:text="'Se adjuntará automáticamente: ' + ${#strings.listJoin(sugerida.adjuntos(), ', ')}">Se adjuntará automáticamente: guia.pdf</p>
+                        <div class="compositor-barra">
+                            <div class="compositor-adjuntos">
+                                <label class="sr-only" for="adjuntos">Adjuntos (opcional)</label>
+                                <input id="adjuntos" type="file" name="adjuntos" multiple
+                                       accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                                       th:disabled="${!caso.puedeResponder()}">
+                                <p class="nota">
+                                    Imágenes JPG o PNG y documentos PDF, hasta 5 archivos<span th:if="${caso.tamanoMaximoAdjuntos() != null}"
+                                        th:text="' y ' + ${caso.tamanoMaximoAdjuntos()} + ' en total por mensaje (' + ${caso.pqrs().canal.etiqueta} + ')'"> y 10 MB en total por mensaje (Gmail)</span>.
+                                </p>
+                                <p class="nota" th:if="${formulario.plantillaId != null && sugerida != null && !#lists.isEmpty(sugerida.adjuntos())}"
+                                   th:text="'Se adjuntará automáticamente: ' + ${#strings.listJoin(sugerida.adjuntos(), ', ')}">Se adjuntará automáticamente: guia.pdf</p>
+                            </div>
+                            <button class="boton" type="submit" th:disabled="${!caso.puedeResponder()}">Enviar respuesta</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
 
-        <button class="boton" type="submit" th:disabled="${!caso.puedeResponder()}">Enviar respuesta</button>
+            <!-- ---------- Pestaña Notas internas ---------- -->
+            <div class="tab-panel" data-tab-panel="notas">
+                <div class="tab-contenido">
+                    <p class="nota">Solo la ve el equipo: no se envía a la persona cliente ni aparece en la conversación.</p>
+                    <p class="nota" th:if="${!caso.puedeAgregarNota()}" th:text="${caso.motivoNotaBloqueada()}">Motivo</p>
+                    <ul class="lista-notas" th:if="${!#lists.isEmpty(caso.bitacora())}">
+                        <th:block th:each="r : ${caso.bitacora()}">
+                            <li th:if="${r.notas() != null}">
+                                <span class="nota-texto" th:text="${r.notas()}">Texto de la nota</span>
+                                <span class="nota" th:text="${(r.usuario() != null ? r.usuario() : 'Sistema') + ' · ' + #temporals.format(r.fecha(), 'dd/MM/yyyy HH:mm')}">Operador · 01/01/2026 09:00</span>
+                            </li>
+                        </th:block>
+                    </ul>
+                    <form th:action="@{/pqrs/{id}/notas(id=${caso.pqrs().id})}" th:object="${notaFormulario}" method="post" class="formulario formulario-nota">
+        <label for="notaInterna">Nota</label>
+        <textarea id="notaInterna" rows="3" th:field="*{nota}" th:disabled="${!caso.puedeAgregarNota()}"></textarea>
+        <p class="error-campo" th:if="${#fields.hasErrors('nota')}" th:errors="*{nota}">Error</p>
+
+        <button class="boton" type="submit" th:disabled="${!caso.puedeAgregarNota()}">Guardar nota</button>
     </form>
-            </section>
+                </div>
+            </div>
+
+            <!-- ---------- Pestaña Historial ---------- -->
+            <div class="tab-panel" data-tab-panel="historial">
+                <div class="tab-contenido">
+                    <div class="tabla-scroll">
+        <table>
+            <thead>
+            <tr><th>Fecha</th><th>Acción</th><th>Usuario</th><th>Detalle</th></tr>
+            </thead>
+            <tbody>
+            <tr th:each="r : ${caso.bitacora()}">
+                <td th:text="${#temporals.format(r.fecha(), 'dd/MM/yyyy HH:mm')}">01/01/2026 09:00</td>
+                <td th:text="${r.accion().etiqueta}">Caso tomado</td>
+                <td th:text="${r.usuario() != null} ? ${r.usuario()} : 'Sistema'">Operador</td>
+                <td>
+                    <span th:if="${r.motivo() != null}" th:text="${r.motivo()}">Pendiente → En atención</span>
+                    <span class="nota-interna" th:if="${r.notas() != null}" th:text="'Nota interna: ' + ${r.notas()}">Nota interna: texto</span>
+                    <span th:if="${r.motivo() == null and r.notas() == null}">—</span>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(caso.bitacora())}">
+                <td colspan="4">Sin registros todavía.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+                </div>
+            </div>
         </section>
 
-        <!-- ===== Columna derecha: panel de acciones ===== -->
+        <!-- ===== Columna derecha: tarjetas bajas ===== -->
         <aside class="caso-panel">
             <section class="tarjeta caso-card caso-activo">
                 <p class="titulo-tarjeta">Caso activo</p>
                 <p class="caso-radicado" th:text="${caso.pqrs().radicado != null} ? ${caso.pqrs().radicado} : '—'">PQRS-2026-000001</p>
                 <form th:if="${caso.puedeTomar()}" th:action="@{/pqrs/{id}/tomar(id=${caso.pqrs().id})}" method="post">
-        <button class="boton" type="submit">Tomar caso</button>
-    </form>
+                    <button class="boton" type="submit">Tomar caso</button>
+                </form>
             </section>
 
             <section class="banner-critico" id="automatizacion-pendiente" th:if="${automatizacionPropuesta != null}">
@@ -156,6 +232,23 @@
     </th:block>
             </section>
 
+            <!-- Solicitudes pendientes (resumen). Operador y Admin las ven; el Admin decide desde el cuadro. -->
+            <section class="tarjeta caso-card" th:if="${solicitudEscalarPendiente != null or solicitudDelegarPendiente != null}">
+                <p class="titulo-tarjeta">Solicitudes</p>
+                <div class="solicitud-resumen" th:if="${solicitudEscalarPendiente != null}">
+                    <strong>Solicitud de escalamiento pendiente.</strong>
+                    <span th:text="'Pidió: ' + ${solicitudEscalarPendiente.solicitante()} + ' · ' + ${solicitudEscalarPendiente.motivo()}">Pidió: Operador · motivo</span>
+                    <button type="button" class="boton secundario" data-abrir="dlg-escalar" th:if="${esAdmin}">Decidir</button>
+                </div>
+                <div class="solicitud-resumen" th:if="${solicitudDelegarPendiente != null}">
+                    <strong>Solicitud de delegación pendiente.</strong>
+                    <span th:text="'Pidió: ' + ${solicitudDelegarPendiente.solicitante()} + ' · ' + ${solicitudDelegarPendiente.motivo()}">Pidió: Operador · motivo</span>
+                    <span th:if="${solicitudDelegarPendiente.operadorSugerido() != null}"
+                          th:text="' · Sugiere a: ' + ${solicitudDelegarPendiente.operadorSugerido()}"> · Sugiere a: Operador</span>
+                    <button type="button" class="boton secundario" data-abrir="dlg-delegar" th:if="${esAdmin}">Decidir</button>
+                </div>
+            </section>
+
             <section class="tarjeta caso-card">
                 <p class="titulo-tarjeta">Datos del caso</p>
                 <dl class="datos datos-panel">
@@ -185,30 +278,32 @@
     </dl>
             </section>
 
-            <section class="tarjeta caso-card">
-                <h3>Nota interna</h3>
-    <p class="nota">Solo la ve el equipo: no se envía a la persona cliente ni aparece en la conversación.</p>
-    <p class="nota" th:if="${!caso.puedeAgregarNota()}" th:text="${caso.motivoNotaBloqueada()}">Motivo</p>
-    <form th:action="@{/pqrs/{id}/notas(id=${caso.pqrs().id})}" th:object="${notaFormulario}" method="post" class="formulario">
-        <label for="notaInterna">Nota</label>
-        <textarea id="notaInterna" rows="3" th:field="*{nota}" th:disabled="${!caso.puedeAgregarNota()}"></textarea>
-        <p class="error-campo" th:if="${#fields.hasErrors('nota')}" th:errors="*{nota}">Error</p>
-
-        <button class="boton" type="submit" th:disabled="${!caso.puedeAgregarNota()}">Guardar nota</button>
-    </form>
+            <!-- Resolución: si ya existe se muestra; si no, el botón abre el cuadro para resolver. -->
+            <section class="tarjeta caso-card" th:if="${caso.resolucion() != null}">
+                <th:block th:if="${caso.resolucion() != null}">
+        <h3>Resolución</h3>
+        <dl class="datos">
+            <dt>Categoría</dt>
+            <dd th:text="${caso.resolucion().categoria() != null} ? ${caso.resolucion().categoria().etiqueta} : 'Sin categoría'">Solucionado</dd>
+            <dt>Nota interna</dt>
+            <dd th:text="${caso.resolucion().nota() != null} ? ${caso.resolucion().nota()} : '—'">Nota</dd>
+            <dt>Resuelto por</dt>
+            <dd th:text="${(caso.resolucion().resueltaPor() != null ? caso.resolucion().resueltaPor() : 'Sistema') + (caso.resolucion().fecha() != null ? ' · ' + #temporals.format(caso.resolucion().fecha(), 'dd/MM/yyyy HH:mm') : '')}">Operador · 01/01/2026 09:00</dd>
+        </dl>
+                </th:block>
             </section>
-
-            <details class="tarjeta caso-card plegable" th:open="${solicitudEscalarPendiente != null}">
-                <summary>Escalar caso</summary>
-                <!-- ===== Escalar ===== -->
-    
-    <!-- Aviso de la solicitud de escalamiento pendiente (lo ven Operador y Admin). -->
-    <div class="sugerencia" th:if="${solicitudEscalarPendiente != null}">
-        <span>
-            <strong>Solicitud de escalamiento pendiente.</strong>
-            <span th:text="'Pidió: ' + ${solicitudEscalarPendiente.solicitante()} + ' · ' + ${solicitudEscalarPendiente.motivo()}">Pidió: Operador · motivo</span>
-        </span>
+            <button type="button" class="boton secundario boton-bloque" data-abrir="dlg-resolver" th:if="${caso.resolucion() == null}">Marcar como resuelto</button>
+        </aside>
     </div>
+
+    <!-- ===== Cuadros emergentes ===== -->
+    <dialog class="modal" id="dlg-escalar" aria-labelledby="dlg-escalar-titulo">
+        <div class="modal-cabecera">
+            <h3 id="dlg-escalar-titulo" th:text="${esAdmin} ? 'Escalar caso' : 'Solicitar escalamiento'">Escalar caso</h3>
+            <button type="button" class="enlace-boton" data-cerrar aria-label="Cerrar"><svg th:replace="~{fragmentos :: icono('cerrar')}"></svg></button>
+        </div>
+        <div class="modal-cuerpo">
+            <!-- ===== Escalar ===== -->
 
     <!-- Operador: solicita el escalamiento. -->
     <th:block th:unless="${esAdmin}">
@@ -244,22 +339,16 @@
             </form>
         </div>
     </th:block>
+        </div>
+    </dialog>
 
-    
-            </details>
-
-            <details class="tarjeta caso-card plegable" th:open="${solicitudDelegarPendiente != null}">
-                <summary>Delegar caso</summary>
-                <!-- ===== Delegar ===== -->
-    
-    <div class="sugerencia" th:if="${solicitudDelegarPendiente != null}">
-        <span>
-            <strong>Solicitud de delegación pendiente.</strong>
-            <span th:text="'Pidió: ' + ${solicitudDelegarPendiente.solicitante()} + ' · ' + ${solicitudDelegarPendiente.motivo()}">Pidió: Operador · motivo</span>
-            <span th:if="${solicitudDelegarPendiente.operadorSugerido() != null}"
-                  th:text="' · Sugiere a: ' + ${solicitudDelegarPendiente.operadorSugerido()}"> · Sugiere a: Operador</span>
-        </span>
-    </div>
+    <dialog class="modal" id="dlg-delegar" aria-labelledby="dlg-delegar-titulo">
+        <div class="modal-cabecera">
+            <h3 id="dlg-delegar-titulo" th:text="${esAdmin} ? 'Delegar caso' : 'Solicitar delegación'">Delegar caso</h3>
+            <button type="button" class="enlace-boton" data-cerrar aria-label="Cerrar"><svg th:replace="~{fragmentos :: icono('cerrar')}"></svg></button>
+        </div>
+        <div class="modal-cuerpo">
+            <!-- ===== Delegar ===== -->
 
     <!-- Operador: solicita la delegación (motivo obligatorio, operador sugerido opcional). -->
     <th:block th:unless="${esAdmin}">
@@ -305,25 +394,16 @@
             </form>
         </div>
     </th:block>
+        </div>
+    </dialog>
 
-    
-            </details>
-
-            <section class="tarjeta caso-card">
-                <th:block th:if="${caso.resolucion() != null}">
-        <h3>Resolución</h3>
-        <dl class="datos">
-            <dt>Categoría</dt>
-            <dd th:text="${caso.resolucion().categoria() != null} ? ${caso.resolucion().categoria().etiqueta} : 'Sin categoría'">Solucionado</dd>
-            <dt>Nota interna</dt>
-            <dd th:text="${caso.resolucion().nota() != null} ? ${caso.resolucion().nota()} : '—'">Nota</dd>
-            <dt>Resuelto por</dt>
-            <dd th:text="${(caso.resolucion().resueltaPor() != null ? caso.resolucion().resueltaPor() : 'Sistema') + (caso.resolucion().fecha() != null ? ' · ' + #temporals.format(caso.resolucion().fecha(), 'dd/MM/yyyy HH:mm') : '')}">Operador · 01/01/2026 09:00</dd>
-        </dl>
-    </th:block>
-
-    <th:block th:if="${caso.resolucion() == null}">
-        <h3>Resolver caso</h3>
+    <dialog class="modal" id="dlg-resolver" aria-labelledby="dlg-resolver-titulo" th:if="${caso.resolucion() == null}">
+        <div class="modal-cabecera">
+            <h3 id="dlg-resolver-titulo">Resolver caso</h3>
+            <button type="button" class="enlace-boton" data-cerrar aria-label="Cerrar"><svg th:replace="~{fragmentos :: icono('cerrar')}"></svg></button>
+        </div>
+        <div class="modal-cuerpo">
+            <th:block th:if="${caso.resolucion() == null}">
         <p class="nota" th:if="${!caso.puedeResolver()}" th:text="${caso.motivoResolverBloqueado()}">Motivo</p>
         <form th:action="@{/pqrs/{id}/resolver(id=${caso.pqrs().id})}" th:object="${resolucionFormulario}" method="post" class="formulario">
             <label for="categoria">Categoría de la resolución</label>
@@ -339,38 +419,9 @@
 
             <button class="boton" type="submit" th:disabled="${!caso.puedeResolver()}">Resolver caso</button>
         </form>
-    </th:block>
-
-    
-            </section>
-        </aside>
-    </div>
-
-    <section class="caso-bitacora">
-    <h3>Bitácora</h3>
-    <div class="tabla-scroll">
-        <table>
-            <thead>
-            <tr><th>Fecha</th><th>Acción</th><th>Usuario</th><th>Detalle</th></tr>
-            </thead>
-            <tbody>
-            <tr th:each="r : ${caso.bitacora()}">
-                <td th:text="${#temporals.format(r.fecha(), 'dd/MM/yyyy HH:mm')}">01/01/2026 09:00</td>
-                <td th:text="${r.accion().etiqueta}">Caso tomado</td>
-                <td th:text="${r.usuario() != null} ? ${r.usuario()} : 'Sistema'">Operador</td>
-                <td>
-                    <span th:if="${r.motivo() != null}" th:text="${r.motivo()}">Pendiente → En atención</span>
-                    <span class="nota-interna" th:if="${r.notas() != null}" th:text="'Nota interna: ' + ${r.notas()}">Nota interna: texto</span>
-                    <span th:if="${r.motivo() == null and r.notas() == null}">—</span>
-                </td>
-            </tr>
-            <tr th:if="${#lists.isEmpty(caso.bitacora())}">
-                <td colspan="4">Sin registros todavía.</td>
-            </tr>
-            </tbody>
-        </table>
-    </div>
-</section>
+            </th:block>
+        </div>
+    </dialog>
 </main>
 </body>
 </html>

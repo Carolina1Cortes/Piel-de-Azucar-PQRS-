@@ -19,7 +19,7 @@
     <h3>Pendientes</h3>
     <p class="nota" th:if="${#lists.isEmpty(pendientes)}">No hay solicitudes pendientes.</p>
     <div class="tabla-scroll" th:unless="${#lists.isEmpty(pendientes)}">
-        <table>
+        <table class="tabla-solicitudes">
             <thead>
             <tr>
                 <th>Caso</th>
@@ -53,7 +53,7 @@
     <h3>Historial</h3>
     <p class="nota" th:if="${#lists.isEmpty(historial)}">Todavía no hay solicitudes.</p>
     <div class="tabla-scroll" th:unless="${#lists.isEmpty(historial)}">
-        <table>
+        <table class="tabla-solicitudes">
             <thead>
             <tr>
                 <th>Caso</th>

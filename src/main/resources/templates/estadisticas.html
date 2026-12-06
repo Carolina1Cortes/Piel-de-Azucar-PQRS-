@@ -17,7 +17,7 @@
         métricas corresponden al rango de fechas elegido (por defecto, los últimos 30 días). No se muestran datos
         personales de las personas cliente.</p>
 
-    <form method="get" th:action="@{/operadores/estadisticas}" class="formulario">
+    <form method="get" th:action="@{/operadores/estadisticas}" class="formulario formulario-fila">
         <label for="desde">Desde</label>
         <input id="desde" type="date" name="desde" th:value="${desde}">
         <label for="hasta">Hasta</label>
