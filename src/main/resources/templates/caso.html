@@ -6,7 +6,8 @@
     <title>APOLO · Caso</title>
     <link rel="stylesheet" th:href="@{/css/apolo.css}">
 </head>
-<body class="pagina-caso">
+<body class="pagina-caso"
+      th:classappend="${caso.puedeResponder() and (sugerida != null or !#lists.isEmpty(sugerenciasPlantilla))} ? 'con-sugerencias'">
 <header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
 <main class="caso-main">
     <!--/* Pantalla del caso compacta (M21, CU-03-HU-09): una sola pantalla de altura fija con desplazamiento interno.

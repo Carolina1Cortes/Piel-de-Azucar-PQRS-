@@ -1263,10 +1263,12 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         Pqrs escalado = servicio.escalarCaso(4L, CORREO_OPERADOR, "  Supera lo que puedo resolver.  ");
 
         assertThat(escalado.getEstado()).isEqualTo(EstadoPqrs.ESCALADA);
+        assertThat(escalado.getPrioridad()).isEqualTo(Prioridad.CRITICA);
         verify(pqrsRepository).save(caso);
         ArgumentCaptor<RegistroBitacora> captor = ArgumentCaptor.forClass(RegistroBitacora.class);
         verify(bitacoraRepository).save(captor.capture());
         assertThat(captor.getValue().getAccion()).isEqualTo(TipoAccion.ESCALADA);
+        assertThat(captor.getValue().getMotivo()).contains("Prioridad: Alta → Crítica");
         assertThat(captor.getValue().getNotasInternas()).isEqualTo("Supera lo que puedo resolver.");
         assertThat(captor.getValue().getUsuario()).isSameAs(admin);
         assertThat(captor.getValue().getPqrs()).isSameAs(caso);

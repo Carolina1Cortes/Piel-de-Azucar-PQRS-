@@ -406,7 +406,15 @@ public class PqrsService {
         motivoRechazoEscalar(pqrs, usuario).ifPresent(motivo -> {
             throw new ReglaNegocioException(motivo);
         });
-        cambiarEstado(pqrs, usuario, EstadoPqrs.ESCALADA, TipoAccion.ESCALADA, nota);
+        // Escalar sube la prioridad un nivel (tope: Crítica) y deja el cambio en la bitácora.
+        Prioridad anterior = pqrs.getPrioridad();
+        Prioridad nueva = anterior.siguiente();
+        String cambio = pqrs.getEstado().getEtiqueta() + " → " + EstadoPqrs.ESCALADA.getEtiqueta();
+        if (nueva != anterior) {
+            pqrs.setPrioridad(nueva);
+            cambio += " · Prioridad: " + anterior.getEtiqueta() + " → " + nueva.getEtiqueta();
+        }
+        cambiarEstado(pqrs, usuario, EstadoPqrs.ESCALADA, TipoAccion.ESCALADA, cambio, nota);
         notificacionService.notificarCasoEscalado(pqrs);
         return pqrs;
     }
