@@ -7,8 +7,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.edu.unal.apolo.dominio.Canal;
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.TipoConsulta;
+import co.edu.unal.apolo.integracion.AdjuntoEntrante;
 import co.edu.unal.apolo.integracion.BuzonSimulado;
 import co.edu.unal.apolo.integracion.CorreoEntrante;
 import co.edu.unal.apolo.persistencia.PqrsRepository;
@@ -29,15 +31,23 @@ public class EntradaSimuladaService {
     private final BuzonSimulado buzon;
     private final RecepcionProgramadaService recepcionProgramadaService;
     private final PqrsRepository pqrsRepository;
+    private final AdjuntoService adjuntoService;
 
     public EntradaSimuladaService(TipoConsultaRepository tipoConsultaRepository,
                                   BuzonSimulado buzon,
                                   RecepcionProgramadaService recepcionProgramadaService,
-                                  PqrsRepository pqrsRepository) {
+                                  PqrsRepository pqrsRepository,
+                                  AdjuntoService adjuntoService) {
         this.tipoConsultaRepository = tipoConsultaRepository;
         this.buzon = buzon;
         this.recepcionProgramadaService = recepcionProgramadaService;
         this.pqrsRepository = pqrsRepository;
+        this.adjuntoService = adjuntoService;
+    }
+
+    /** Tamaño máximo legible de los adjuntos de un correo (por ejemplo "10 MB"), para mostrarlo en el formulario. */
+    public String tamanoMaximoAdjuntos() {
+        return adjuntoService.tamanoMaximoLegible(Canal.GMAIL);
     }
 
     /** Tipos de consulta disponibles; el simulador los muestra como referencia del catálogo. */
@@ -54,9 +64,25 @@ public class EntradaSimuladaService {
      */
     @Transactional
     public Pqrs registrarCorreoEntrante(String nombreCliente, String correoCliente, String asunto, String cuerpo) {
+        return registrarCorreoEntrante(nombreCliente, correoCliente, asunto, cuerpo, List.of());
+    }
+
+    /**
+     * Igual que la anterior, pero el correo simulado trae archivos adjuntos (JPG, PNG o PDF). Se validan de entrada
+     * con las mismas reglas que los de Gmail (máximo 5, tipo y tamaño del canal) para devolver un mensaje claro;
+     * después viajan en el correo y se guardan por el mismo camino que los que llegan por IMAP.
+     */
+    @Transactional
+    public Pqrs registrarCorreoEntrante(String nombreCliente, String correoCliente, String asunto, String cuerpo,
+                                        List<ArchivoAdjunto> archivos) {
+        List<ArchivoAdjunto> recibidos = archivos == null ? List.of() : archivos;
+        adjuntoService.validar(recibidos, Canal.GMAIL);
+        List<AdjuntoEntrante> adjuntos = recibidos.stream()
+                .map(a -> new AdjuntoEntrante(a.nombre(), a.contenido()))
+                .toList();
         String messageId = "simulado-" + UUID.randomUUID();
         CorreoEntrante correo = new CorreoEntrante(messageId, nombreCliente, correoCliente, asunto, cuerpo,
-                null, null);
+                null, null, adjuntos);
         buzon.depositar(correo);
         recepcionProgramadaService.procesarCorreosNuevos();
         return pqrsRepository.findByIdExterno(messageId)

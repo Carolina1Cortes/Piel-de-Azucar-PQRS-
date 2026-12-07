@@ -466,7 +466,8 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
         when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
         when(mensajeRepository.findByPqrsIdOrderByFechaAsc(4L)).thenReturn(List.of(entrante));
-        when(adjuntoService.nombresPorMensaje(4L)).thenReturn(java.util.Map.of(20L, List.of("foto.jpg")));
+        when(adjuntoService.adjuntosPorMensaje(4L)).thenReturn(
+                java.util.Map.of(20L, List.of(new AdjuntoResumen(77L, "foto.jpg"))));
         when(adjuntoService.tamanoMaximoLegible(Canal.GMAIL)).thenReturn("10 MB");
 
         DetalleCaso detalle = servicio.detalle(4L, CORREO_OPERADOR);
@@ -474,6 +475,7 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         assertThat(detalle.mensajes()).singleElement()
                 .extracting(DetalleCaso.MensajeVista::adjuntos)
                 .isEqualTo(List.of("foto.jpg"));
+        assertThat(detalle.mensajes().get(0).adjuntoIds()).containsExactly(77L);
         assertThat(detalle.tamanoMaximoAdjuntos()).isEqualTo("10 MB");
     }
 
@@ -1146,7 +1148,7 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
         Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
 
-        for (TipoAccion accion : new TipoAccion[] {TipoAccion.CASO_RESUELTO, TipoAccion.ESCALADA}) {
+        for (TipoAccion accion : new TipoAccion[] {TipoAccion.CASO_RESUELTO, TipoAccion.NOTA_INTERNA}) {
             assertThatThrownBy(() -> servicio.registrar(caso, operador, accion, null, null))
                     .isInstanceOf(ReglaNegocioException.class)
                     .hasMessage("La nota interna es obligatoria para esta acción");
@@ -1237,20 +1239,31 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
     }
 
     @Test
-    void escalarSinNotaLanzaExcepcion() {
+    void escalarSinNotaEsValidoYNoGuardaNotaEnLaBitacora() {
         Usuario admin = usuario(1L, Rol.ADMIN, false);
-        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        Pqrs caso = pqrs(4L, Prioridad.MEDIA, EstadoPqrs.EN_ATENCION, admin);
         prepararNota(caso, admin);
 
-        assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "   "))
-                .isInstanceOf(ReglaNegocioException.class)
-                .hasMessage("La nota interna es obligatoria para esta acción");
-        assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, null))
-                .isInstanceOf(ReglaNegocioException.class)
-                .hasMessage("La nota interna es obligatoria para esta acción");
-        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.EN_ATENCION);
-        verify(pqrsRepository, never()).save(any());
-        verify(bitacoraRepository, never()).save(any());
+        servicio.escalarCaso(4L, CORREO_OPERADOR, "   ");
+
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.ESCALADA);
+        assertThat(caso.getPrioridad()).isEqualTo(Prioridad.ALTA);
+        ArgumentCaptor<RegistroBitacora> captor = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(captor.capture());
+        assertThat(captor.getValue().getAccion()).isEqualTo(TipoAccion.ESCALADA);
+        assertThat(captor.getValue().getNotasInternas()).isNull();
+    }
+
+    @Test
+    void escalarUnCasoCriticoDejaLaPrioridadEnCritica() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.CRITICA, EstadoPqrs.ATENCION_INMEDIATA, admin);
+        prepararNota(caso, admin);
+
+        servicio.escalarCaso(4L, CORREO_OPERADOR, null);
+
+        assertThat(caso.getPrioridad()).isEqualTo(Prioridad.CRITICA);
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.ESCALADA);
     }
 
     @Test

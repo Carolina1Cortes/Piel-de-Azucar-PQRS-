@@ -37,13 +37,14 @@ class EntradaSimuladaServiceTest {
     @Mock private BuzonSimulado buzon;
     @Mock private RecepcionProgramadaService recepcionProgramadaService;
     @Mock private PqrsRepository pqrsRepository;
+    @Mock private AdjuntoService adjuntoService;
 
     private EntradaSimuladaService servicio;
 
     @BeforeEach
     void preparar() {
         servicio = new EntradaSimuladaService(tipoConsultaRepository, buzon, recepcionProgramadaService,
-                pqrsRepository);
+                pqrsRepository, adjuntoService);
     }
 
     @Test
@@ -97,5 +98,32 @@ class EntradaSimuladaServiceTest {
 
         assertThat(servicio.listarTiposConsulta()).isSameAs(tipos);
         verify(tipoConsultaRepository).findAll(Sort.by("id"));
+    }
+
+    @Test
+    void conAdjuntosLosValidaYLosDepositaEnElCorreo() {
+        Pqrs creada = new Pqrs();
+        creada.setId(1000L);
+        when(pqrsRepository.findByIdExterno(any())).thenReturn(Optional.of(creada));
+        ArgumentCaptor<CorreoEntrante> correoCaptor = ArgumentCaptor.forClass(CorreoEntrante.class);
+        List<ArchivoAdjunto> archivos = List.of(new ArchivoAdjunto("foto.jpg", new byte[] {1, 2, 3}));
+
+        servicio.registrarCorreoEntrante("Ana", "ana@example.com", "Hola", "Buenas", archivos);
+
+        verify(adjuntoService).validar(archivos, co.edu.unal.apolo.dominio.Canal.GMAIL);
+        verify(buzon).depositar(correoCaptor.capture());
+        assertThat(correoCaptor.getValue().adjuntos()).singleElement()
+                .satisfies(a -> assertThat(a.nombre()).isEqualTo("foto.jpg"));
+    }
+
+    @Test
+    void siLosAdjuntosNoSonValidosNoDepositaNada() {
+        List<ArchivoAdjunto> archivos = List.of(new ArchivoAdjunto("virus.exe", new byte[] {1}));
+        org.mockito.Mockito.doThrow(new ReglaNegocioException("Solo se pueden adjuntar archivos JPG, PNG o PDF"))
+                .when(adjuntoService).validar(archivos, co.edu.unal.apolo.dominio.Canal.GMAIL);
+
+        assertThatThrownBy(() -> servicio.registrarCorreoEntrante("Ana", "ana@example.com", "Hola", "Buenas", archivos))
+                .isInstanceOf(ReglaNegocioException.class);
+        org.mockito.Mockito.verifyNoInteractions(buzon);
     }
 }

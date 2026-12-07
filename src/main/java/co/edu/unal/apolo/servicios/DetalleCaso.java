@@ -88,19 +88,27 @@ public record DetalleCaso(
 
     /**
      * Un mensaje de la conversación; {@code autor} es nulo para los correos de la persona cliente y las respuestas automáticas.
-     * {@code adjuntos} son los nombres de los archivos adjuntos (vacío si no tiene).
+     * {@code adjuntos} son los nombres de los archivos adjuntos (vacío si no tiene) y {@code adjuntoIds} sus ids, en el
+     * mismo orden, para poder abrirlos.
      */
     public record MensajeVista(LocalDateTime fecha, DireccionMensaje direccion, String asunto, String cuerpo,
-                               boolean automatico, String autor, List<String> adjuntos) {
+                               boolean automatico, String autor, List<String> adjuntos, List<Long> adjuntoIds) {
 
         public MensajeVista {
             adjuntos = adjuntos == null ? List.of() : List.copyOf(adjuntos);
+            adjuntoIds = adjuntoIds == null ? List.of() : List.copyOf(adjuntoIds);
+        }
+
+        /** Mensaje con adjuntos solo por nombre (sin poder abrirlos). */
+        public MensajeVista(LocalDateTime fecha, DireccionMensaje direccion, String asunto, String cuerpo,
+                            boolean automatico, String autor, List<String> adjuntos) {
+            this(fecha, direccion, asunto, cuerpo, automatico, autor, adjuntos, List.of());
         }
 
         /** Mensaje sin adjuntos. */
         public MensajeVista(LocalDateTime fecha, DireccionMensaje direccion, String asunto, String cuerpo,
                             boolean automatico, String autor) {
-            this(fecha, direccion, asunto, cuerpo, automatico, autor, List.of());
+            this(fecha, direccion, asunto, cuerpo, automatico, autor, List.of(), List.of());
         }
     }
 

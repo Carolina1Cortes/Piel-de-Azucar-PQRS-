@@ -208,6 +208,21 @@ class SolicitudServiceTest {
     }
 
     @Test
+    void aceptarUnEscalamientoNoExigeNota() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, operador, EstadoPqrs.EN_ATENCION);
+        SolicitudCaso solicitud = solicitud(57L, caso, operador, TipoSolicitud.ESCALAR, null);
+        when(solicitudRepository.findById(57L)).thenReturn(Optional.of(solicitud));
+        when(usuarioRepository.findByCorreo(CORREO_ADMIN)).thenReturn(Optional.of(admin));
+
+        SolicitudCaso resuelta = servicio.resolverSolicitud(57L, CORREO_ADMIN, true, "   ", null);
+
+        assertThat(resuelta.getEstado()).isEqualTo(EstadoSolicitud.ACEPTADA);
+        verify(pqrsService).escalarCaso(4L, CORREO_ADMIN, null);
+    }
+
+    @Test
     void rechazarUnaSolicitudExigeNotaYNoCambiaElCaso() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
         Usuario admin = usuario(1L, Rol.ADMIN, false);

@@ -157,7 +157,11 @@
                 <td><span class="etiqueta etiqueta-sm" th:text="${r.pqrs().tipoConsulta.automatizacion.etiqueta}">Asistida</span></td>
                 <td><span class="etiqueta" th:classappend="'prio-' + ${r.pqrs().prioridad.name().toLowerCase()}" th:text="${r.pqrs().prioridad.etiqueta}">Media</span></td>
                 <td><span class="etiqueta" th:classappend="'estado-' + ${r.pqrs().estado.name().toLowerCase()}" th:text="${r.pqrs().estado.etiqueta}">Pendiente</span></td>
-                <td th:text="${r.pqrs().responsable != null} ? ${r.pqrs().responsable.nombre} : '—'">—</td>
+                <td>
+                    <span th:text="${r.pqrs().responsable != null} ? ${r.pqrs().responsable.nombre} : '—'">—</span>
+                    <span class="etiqueta etiqueta-bloqueado" th:if="${r.pqrs().responsable != null and r.pqrs().responsable.bloqueado}"
+                          title="Esta persona está bloqueada actualmente.">Bloqueado</span>
+                </td>
                 <td>
                     <span th:text="${#temporals.format(r.pqrs().fechaLimite, 'dd/MM/yyyy')}">01/01/2026</span>
                     <small class="plazo" th:if="${r.pqrs().estado.name() == 'RESUELTA'}">Resuelta</small>

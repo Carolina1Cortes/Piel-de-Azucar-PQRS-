@@ -204,9 +204,6 @@ public class SolicitudService {
 
     private void ejecutarAccion(SolicitudCaso solicitud, String correoAdmin, String nota, Long destinoDelegacionId) {
         if (solicitud.getTipo() == TipoSolicitud.ESCALAR) {
-            if (nota == null) {
-                throw new ReglaNegocioException("La nota es obligatoria para escalar un caso");
-            }
             pqrsService.escalarCaso(solicitud.getPqrs().getId(), correoAdmin, nota);
             return;
         }

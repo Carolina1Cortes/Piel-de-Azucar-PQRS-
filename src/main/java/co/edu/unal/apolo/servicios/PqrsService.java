@@ -269,6 +269,18 @@ public class PqrsService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("PQRS", id));
     }
 
+    /**
+     * Archivo adjunto de un mensaje de un caso, para abrirlo desde la conversación. Respeta la misma visibilidad que
+     * la pantalla del caso: un Operador solo abre los de casos que ve; un adjunto de otro caso se trata como inexistente.
+     */
+    @Transactional(readOnly = true)
+    public AdjuntoDescargable descargarAdjunto(Long pqrsId, Long adjuntoId, String correoUsuario) {
+        Pqrs pqrs = buscarPorId(pqrsId);
+        Usuario usuario = buscarUsuario(correoUsuario);
+        verificarVisibilidad(pqrs, usuario, pqrsId);
+        return adjuntoService.descargarDeMensaje(pqrsId, adjuntoId);
+    }
+
     /** Pantalla de un caso: conversación, bitácora y lo que el operador puede hacer sobre él. */
     @Transactional(readOnly = true)
     public DetalleCaso detalle(Long id, String correoUsuario) {
@@ -276,11 +288,16 @@ public class PqrsService {
         Usuario usuario = buscarUsuario(correoUsuario);
         verificarVisibilidad(pqrs, usuario, id);
 
-        Map<Long, List<String>> adjuntosPorMensaje = adjuntoService.nombresPorMensaje(id);
+        Map<Long, List<AdjuntoResumen>> adjuntosPorMensaje = adjuntoService.adjuntosPorMensaje(id);
         List<MensajeVista> mensajes = mensajeRepository.findByPqrsIdOrderByFechaAsc(id).stream()
-                .map(m -> new MensajeVista(m.getFecha(), m.getDireccion(), m.getAsunto(), m.getCuerpo(),
-                        m.isAutomatico(), m.getAutor() == null ? null : m.getAutor().getNombre(),
-                        m.getId() == null ? List.of() : adjuntosPorMensaje.getOrDefault(m.getId(), List.of())))
+                .map(m -> {
+                    List<AdjuntoResumen> adjuntos = m.getId() == null
+                            ? List.of() : adjuntosPorMensaje.getOrDefault(m.getId(), List.of());
+                    return new MensajeVista(m.getFecha(), m.getDireccion(), m.getAsunto(), m.getCuerpo(),
+                            m.isAutomatico(), m.getAutor() == null ? null : m.getAutor().getNombre(),
+                            adjuntos.stream().map(AdjuntoResumen::nombre).toList(),
+                            adjuntos.stream().map(AdjuntoResumen::id).toList());
+                })
                 .toList();
         List<RegistroVista> bitacora = bitacoraRepository.findByPqrsIdOrderByFechaAsc(id).stream()
                 .map(r -> new RegistroVista(r.getFecha(), r.getAccion(),
@@ -394,15 +411,15 @@ public class PqrsService {
     }
 
     /**
-     * Escala un caso (CU-03-HU-05): lo pasa a estado ESCALADA con una nota interna obligatoria.
-     * Solo el responsable actual o un ADMIN pueden escalar. La obligatoriedad de la nota la impone
-     * {@link TipoAccion#ESCALADA} via {@code exigeNotaInterna() == true}.
+     * Escala un caso (CU-03-HU-05): lo pasa a estado ESCALADA y sube su prioridad un nivel. La nota interna es
+     * opcional. Un caso no se escala directamente: el Operador lo solicita y el Admin, que es la última instancia,
+     * lo decide; este método lo ejecuta {@link SolicitudService} al aceptar la solicitud.
      */
     @Transactional
     public Pqrs escalarCaso(Long pqrsId, String correoUsuario, String nota) {
         Pqrs pqrs = buscarPorId(pqrsId);
         Usuario usuario = buscarUsuario(correoUsuario);
-        exigirAdmin(usuario, "Solo un Admin puede escalar un caso directamente. Solicita el escalamiento.");
+        exigirAdmin(usuario, "Solo un Admin puede escalar un caso, aceptando una solicitud de escalamiento.");
         motivoRechazoEscalar(pqrs, usuario).ifPresent(motivo -> {
             throw new ReglaNegocioException(motivo);
         });

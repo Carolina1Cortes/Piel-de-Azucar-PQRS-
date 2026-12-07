@@ -631,44 +631,54 @@ class CasoControllerTest {
 
     // ---------- escalar (CU-03-HU-05) y delegar (CU-03-HU-06)
 
+    // El Admin ya no escala directo: la ruta POST /pqrs/{id}/escalar no existe; solo se escala aceptando una solicitud.
     @Test
-    void escalarLlamaAlServicioYVuelveAlCaso() throws Exception {
-        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "Supera lo que puedo resolver."))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/pqrs/10"))
-                .andExpect(flash().attribute("mensajeOk", "Caso escalado."));
-
-        verify(pqrsService).escalarCaso(10L, CORREO, "Supera lo que puedo resolver.");
-    }
-
-    @Test
-    void escalarSinNotaVuelveAlFormularioConElError() throws Exception {
-        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
-
-        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "   "))
-                .andExpect(status().isOk())
-                .andExpect(view().name("caso"))
-                .andExpect(model().attributeHasFieldErrors("escalarFormulario", "nota"));
-
-        verify(pqrsService, never()).escalarCaso(any(), any(), any());
-    }
-
-    @Test
-    void siElServicioRechazaEscalarMuestraElMotivo() throws Exception {
-        doThrow(new ReglaNegocioException("Toma el caso antes de escalarlo"))
-                .when(pqrsService).escalarCaso(10L, CORREO, "Nota");
-
+    void yaNoExisteLaRutaParaEscalarDirectamente() throws Exception {
         mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "Nota"))
-                .andExpect(redirectedUrl("/pqrs/10"))
-                .andExpect(flash().attribute("mensajeError", "Toma el caso antes de escalarlo"));
+                .andExpect(status().is4xxClientError());
+
+        verify(pqrsService, never()).escalarCaso(any(), any(), any());
+    }
+
+    // ---------- adjuntos de la persona cliente
+
+    @Test
+    void abrirUnAdjuntoDevuelveElArchivoEnLineaConSuTipo() throws Exception {
+        when(pqrsService.descargarAdjunto(10L, 5L, CORREO)).thenReturn(
+                new co.edu.unal.apolo.servicios.AdjuntoDescargable("foto.jpg", "image/jpeg", new byte[] {1, 2, 3}));
+
+        mockMvc.perform(get("/pqrs/10/adjuntos/5"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Type", "image/jpeg"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Disposition", containsString("inline")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .bytes(new byte[] {1, 2, 3}));
     }
 
     @Test
-    void escalarSinTokenCsrfEsRechazado() throws Exception {
-        mockMvc.perform(post("/pqrs/10/escalar").param("nota", "Nota"))
-                .andExpect(status().isForbidden());
+    void siElArchivoYaNoEstaVuelveAlCasoConElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("El archivo foto.jpg no está disponible."))
+                .when(pqrsService).descargarAdjunto(10L, 5L, CORREO);
 
-        verify(pqrsService, never()).escalarCaso(any(), any(), any());
+        mockMvc.perform(get("/pqrs/10/adjuntos/5"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "El archivo foto.jpg no está disponible."));
+    }
+
+    @Test
+    void laConversacionEnlazaLosAdjuntosParaAbrirlos() throws Exception {
+        DetalleCaso base = detalle(false, false, true, null);
+        MensajeVista conAdjunto = new MensajeVista(LocalDateTime.of(2026, 11, 3, 10, 0), DireccionMensaje.ENTRANTE,
+                "Asunto", "Adjunto una foto.", false, null, List.of("foto.jpg"), List.of(5L));
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), List.of(conAdjunto),
+                base.bitacora(), base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true,
+                null, null, null, "10 MB"));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("/pqrs/10/adjuntos/5")));
     }
 
     @Test

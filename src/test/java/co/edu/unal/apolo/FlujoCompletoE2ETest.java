@@ -129,12 +129,7 @@ class FlujoCompletoE2ETest {
         // Las notificaciones pendientes del caso quedan leídas para todos.
         assertThat(notificacionRepository.findByPqrsIdAndLeidaFalse(id)).isEmpty();
 
-        // ---- El Operador no puede escalar directo: debe solicitar.
-        mockMvc.perform(post("/pqrs/" + id + "/escalar").with(operador1).with(csrf()).param("nota", "Supera lo mío"))
-                .andExpect(redirectedUrl("/pqrs/" + id))
-                .andExpect(flash().attributeExists("mensajeError"));
-        assertThat(pqrsRepository.findById(id).orElseThrow().getEstado()).isEqualTo(EstadoPqrs.EN_ATENCION);
-
+        // ---- Nadie escala directo (ni siquiera el Admin): el Operador debe solicitar.
         mockMvc.perform(post("/pqrs/" + id + "/solicitar/escalar").with(operador1).with(csrf())
                         .param("motivo", "Necesita a un Admin"))
                 .andExpect(redirectedUrl("/pqrs/" + id))

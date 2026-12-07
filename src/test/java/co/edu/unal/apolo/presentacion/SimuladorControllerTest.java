@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,8 +58,8 @@ class SimuladorControllerTest {
     void unCorreoValidoCreaElCasoYLlevaAlDetalle() throws Exception {
         Pqrs creada = new Pqrs();
         creada.setId(1000L);
-        when(entradaSimuladaService.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola"))
-                .thenReturn(creada);
+        when(entradaSimuladaService.registrarCorreoEntrante("Ana Torres", "ana@example.com", "Mi pedido", "Hola",
+                List.of())).thenReturn(creada);
 
         mockMvc.perform(post("/simulador").with(csrf())
                         .param("nombre", "Ana Torres")
@@ -66,6 +68,30 @@ class SimuladorControllerTest {
                         .param("cuerpo", "Hola"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/pqrs/1000"));
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void unCorreoConAdjuntosLosEnviaAlServicio() throws Exception {
+        Pqrs creada = new Pqrs();
+        creada.setId(1001L);
+        org.mockito.ArgumentCaptor<List<co.edu.unal.apolo.servicios.ArchivoAdjunto>> captor =
+                (org.mockito.ArgumentCaptor) org.mockito.ArgumentCaptor.forClass(List.class);
+        when(entradaSimuladaService.registrarCorreoEntrante(any(), any(), any(), any(), captor.capture()))
+                .thenReturn(creada);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/simulador")
+                        .file(new org.springframework.mock.web.MockMultipartFile("adjuntos", "foto.jpg",
+                                "image/jpeg", new byte[] {1, 2, 3}))
+                        .with(csrf())
+                        .param("nombre", "Ana Torres")
+                        .param("correo", "ana@example.com")
+                        .param("asunto", "Mi pedido")
+                        .param("cuerpo", "Hola"))
+                .andExpect(redirectedUrl("/pqrs/1001"));
+
+        assertThat(captor.getValue()).singleElement()
+                .satisfies(a -> assertThat(a.nombre()).isEqualTo("foto.jpg"));
     }
 
     @Test
@@ -79,12 +105,12 @@ class SimuladorControllerTest {
                 .andExpect(view().name("simulador"))
                 .andExpect(model().attributeHasFieldErrors("formulario", "correo", "asunto"));
 
-        verify(entradaSimuladaService, never()).registrarCorreoEntrante(any(), any(), any(), any());
+        verify(entradaSimuladaService, never()).registrarCorreoEntrante(any(), any(), any(), any(), any());
     }
 
     @Test
     void siElServicioRechazaElCorreoSeMuestraElErrorEnElFormulario() throws Exception {
-        when(entradaSimuladaService.registrarCorreoEntrante(any(), any(), any(), any()))
+        when(entradaSimuladaService.registrarCorreoEntrante(any(), any(), any(), any(), any()))
                 .thenThrow(new ReglaNegocioException("No se pudo registrar el correo simulado"));
 
         mockMvc.perform(post("/simulador").with(csrf())

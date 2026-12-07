@@ -6,6 +6,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import java.nio.charset.StandardCharsets;
+
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -23,6 +29,7 @@ import jakarta.validation.Valid;
 import co.edu.unal.apolo.dominio.CategoriaResolucion;
 import co.edu.unal.apolo.dominio.PasoProtocolo;
 import co.edu.unal.apolo.dominio.TipoSolicitud;
+import co.edu.unal.apolo.servicios.AdjuntoDescargable;
 import co.edu.unal.apolo.servicios.ArchivoAdjunto;
 import co.edu.unal.apolo.servicios.PqrsService;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
@@ -188,24 +195,24 @@ public class CasoController {
         return "redirect:/pqrs/" + id;
     }
 
-    @PostMapping("/{id}/escalar")
-    public String escalar(@PathVariable Long id,
-                          @Valid @ModelAttribute("escalarFormulario") EscalarFormulario escalarFormulario,
-                          BindingResult errores,
-                          Principal principal,
-                          Model model,
-                          RedirectAttributes redireccion) {
-        if (errores.hasErrors()) {
-            cargarCaso(id, principal, model);
-            return "caso";
-        }
+    /** Abre (en el navegador) un archivo que la persona cliente adjuntó a un mensaje del caso. */
+    @GetMapping("/{id}/adjuntos/{adjuntoId}")
+    public Object abrirAdjunto(@PathVariable Long id, @PathVariable Long adjuntoId, Principal principal,
+                               RedirectAttributes redireccion) {
         try {
-            pqrsService.escalarCaso(id, principal.getName(), escalarFormulario.getNota());
-            redireccion.addFlashAttribute("mensajeOk", "Caso escalado.");
+            AdjuntoDescargable archivo = pqrsService.descargarAdjunto(id, adjuntoId, principal.getName());
+            ContentDisposition disposicion = ContentDisposition.inline()
+                    .filename(archivo.nombre(), StandardCharsets.UTF_8)
+                    .build();
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(archivo.tipoMime()))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, disposicion.toString())
+                    .body(archivo.contenido());
         } catch (ReglaNegocioException e) {
+            // El archivo ya no está en disco: se vuelve al caso con el motivo.
             redireccion.addFlashAttribute("mensajeError", e.getMessage());
+            return "redirect:/pqrs/" + id;
         }
-        return "redirect:/pqrs/" + id;
     }
 
     @PostMapping("/{id}/delegar")
@@ -330,9 +337,6 @@ public class CasoController {
         }
         if (!model.containsAttribute("notaFormulario")) {
             model.addAttribute("notaFormulario", new NotaInternaFormulario());
-        }
-        if (!model.containsAttribute("escalarFormulario")) {
-            model.addAttribute("escalarFormulario", new EscalarFormulario());
         }
         if (!model.containsAttribute("solicitarEscalarFormulario")) {
             model.addAttribute("solicitarEscalarFormulario", new SolicitudEscalamientoFormulario());

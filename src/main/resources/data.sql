@@ -10,7 +10,7 @@
 MERGE INTO usuario (id, nombre, correo, contrasena_hash, rol, bloqueado) KEY (id) VALUES
     (1, 'Paula Andrea Mesa González', 'paula@pieldeazucar.co', '$2a$10$8z9CY/HHwdPe6jMTuMIc7OYaH46lYEQrfl1eKo3uVN3gB2HkvTpKO', 'ADMIN', FALSE),
     (2, 'Operador Uno', 'operador1@pieldeazucar.co', '$2a$10$8z9CY/HHwdPe6jMTuMIc7OYaH46lYEQrfl1eKo3uVN3gB2HkvTpKO', 'OPERADOR', FALSE),
-    (3, 'Operador Bloqueado', 'operador2@pieldeazucar.co', '$2a$10$8z9CY/HHwdPe6jMTuMIc7OYaH46lYEQrfl1eKo3uVN3gB2HkvTpKO', 'OPERADOR', TRUE);
+    (3, 'Operador Dos', 'operador2@pieldeazucar.co', '$2a$10$8z9CY/HHwdPe6jMTuMIc7OYaH46lYEQrfl1eKo3uVN3gB2HkvTpKO', 'OPERADOR', TRUE);
 
 MERGE INTO cliente (id, nombre, correo, telefono) KEY (id) VALUES
     (1, 'Camila Rojas', 'camila.rojas@example.com', '3001112233'),
@@ -132,7 +132,30 @@ MERGE INTO mensaje (id, pqrs_id, fecha, asunto, cuerpo, direccion, automatico, a
     (7, 7, '2026-09-28 14:30:00', 'Mi pedido llegó incompleto', 'Pedí tres productos y solo llegaron dos.', 'ENTRANTE', FALSE, NULL),
     (8, 8, '2026-10-20 12:10:00', 'Queja por mal trato en la línea de atención', 'Me atendieron de forma muy grosera cuando llamé a preguntar por mi pedido.', 'ENTRANTE', FALSE, NULL),
     (9, 3, '2026-10-14 08:02:00', 'Cómo usar tu producto', 'Hola Daniela, te compartimos el modo de uso recomendado: aplica sobre el rostro limpio y seco, y complementa con protector solar durante el día.', 'SALIENTE', TRUE, NULL),
-    (10, 6, '2026-10-08 16:20:00', '¡Gracias por escribirnos!', 'Hola Natalia, gracias por tu mensaje. Lo compartiremos con todo el equipo de Piel de Azúcar.', 'SALIENTE', FALSE, 2);
+    (10, 6, '2026-10-08 16:20:00', '¡Gracias por escribirnos!', 'Hola Natalia, gracias por tu mensaje. Lo compartiremos con todo el equipo de Piel de Azúcar.', 'SALIENTE', FALSE, 2),
+    -- Mensaje inicial (la descripción del caso) de los casos 9 a 30, que antes no lo tenían.
+    (11, 9, '2026-10-21 08:30:00', '¿Cómo consulto el estado de mi pedido?', 'Hola, quisiera saber cómo puedo consultar el estado de mi pedido. ¿Hay alguna página o debo escribirles?', 'ENTRANTE', FALSE, NULL),
+    (12, 10, '2026-10-21 09:00:00', '¿Cuánto cuesta el envío a Medellín?', 'Buenas tardes, ¿cuánto cuesta el envío a Medellín? Quiero hacer un pedido pequeño.', 'ENTRANTE', FALSE, NULL),
+    (13, 11, '2026-10-21 10:15:00', 'El número de guía no funciona', 'Hola, el número de guía que me enviaron no funciona en la página de la transportadora. ¿Me pueden ayudar?', 'ENTRANTE', FALSE, NULL),
+    (14, 12, '2026-10-22 11:20:00', '¿Cómo uso el tónico Rice Glow?', 'Hola, compré el tónico Rice Glow y quisiera saber cómo lo uso y cada cuánto.', 'ENTRANTE', FALSE, NULL),
+    (15, 13, '2026-10-22 14:40:00', '¿Qué producto me recomiendan para piel mixta?', 'Hola, tengo la piel mixta y no sé qué producto me recomiendan para empezar una rutina.', 'ENTRANTE', FALSE, NULL),
+    (16, 14, '2026-10-23 07:50:00', 'Siento ardor después de aplicar el sérum', 'Hola, me ardió la cara apenas me apliqué el sérum y sigue ardiendo. ¿Qué debo hacer?', 'ENTRANTE', FALSE, NULL),
+    (17, 15, '2026-10-23 16:10:00', 'Me apareció una irritación en la cara', 'Hola, me apareció una irritación en la cara después de usar sus productos y no se me quita.', 'ENTRANTE', FALSE, NULL),
+    (18, 16, '2026-10-24 09:25:00', 'El envase llegó dañado', 'Hola, el envase de mi crema llegó dañado y se regó parte del producto dentro de la caja.', 'ENTRANTE', FALSE, NULL),
+    (19, 17, '2026-10-24 12:00:00', '¿Cómo solicito una devolución?', 'Hola, ¿cómo solicito una devolución de mi pedido? No quedé conforme con el producto.', 'ENTRANTE', FALSE, NULL),
+    (20, 18, '2026-10-26 08:05:00', '¿Qué medios de pago aceptan?', 'Hola, ¿qué medios de pago aceptan? Quiero pagar con transferencia si es posible.', 'ENTRANTE', FALSE, NULL),
+    (21, 19, '2026-10-26 15:30:00', 'Quiero la factura de mi compra', 'Hola, necesito la factura de mi última compra. ¿Me la pueden enviar a este correo?', 'ENTRANTE', FALSE, NULL),
+    (22, 20, '2026-10-27 10:45:00', 'Llevo varios días esperando respuesta', 'Hola, llevo varios días esperando respuesta a mi solicitud y nadie me ha contestado.', 'ENTRANTE', FALSE, NULL),
+    (23, 21, '2026-10-27 17:20:00', 'No estoy satisfecha con la atención', 'Hola, no quedé satisfecha con la atención que recibí y quiero que lo revisen.', 'ENTRANTE', FALSE, NULL),
+    (24, 22, '2026-10-28 09:10:00', 'Sugerencia de mejora en el empaque', 'Hola, tengo una sugerencia: el empaque podría traer una guía rápida de uso en la caja.', 'ENTRANTE', FALSE, NULL),
+    (25, 23, '2026-10-28 11:55:00', '¿Cómo envío un testimonio de mi experiencia?', 'Hola, ¿cómo puedo enviarles un testimonio sobre mi experiencia con sus productos?', 'ENTRANTE', FALSE, NULL),
+    (26, 24, '2026-10-29 13:40:00', 'Mensaje sin clasificar', 'Hola, buenas tardes. Les escribo para preguntarles algo sobre un tema que no sé a qué área corresponde.', 'ENTRANTE', FALSE, NULL),
+    (27, 25, '2026-09-21 09:00:00', '¿Cuánto tarda en llegar mi pedido?', 'Hola, ¿cuánto tarda en llegar mi pedido a Bogotá?', 'ENTRANTE', FALSE, NULL),
+    (28, 26, '2026-09-23 10:30:00', '¿En qué orden aplico mis productos?', 'Hola, ¿en qué orden debo aplicar mis productos por la mañana y por la noche?', 'ENTRANTE', FALSE, NULL),
+    (29, 27, '2026-09-24 14:15:00', 'Quiero cambiar un producto', 'Hola, quisiera cambiar uno de los productos de mi pedido por otro. ¿Es posible?', 'ENTRANTE', FALSE, NULL),
+    (30, 28, '2026-09-25 16:50:00', 'Realicé el pago pero no me confirmaron', 'Hola, realicé el pago de mi pedido pero no me han confirmado la compra.', 'ENTRANTE', FALSE, NULL),
+    (31, 29, '2026-09-26 08:20:00', 'Me cobraron un valor diferente', 'Hola, me cobraron un valor diferente al que aparecía en la página al pagar.', 'ENTRANTE', FALSE, NULL),
+    (32, 30, '2026-09-28 12:35:00', 'La transportadora dice que entregó pero no recibí', 'Hola, la transportadora dice que entregó mi pedido pero yo no lo recibí.', 'ENTRANTE', FALSE, NULL);
 
 MERGE INTO adjunto (id, nombre_archivo, ruta, tipo_mime, mensaje_id, plantilla_id) KEY (id) VALUES
     (1, 'foto_enrojecimiento.jpg', 'adjuntos/mensajes/foto_enrojecimiento.jpg', 'image/jpeg', 2, NULL),

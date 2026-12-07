@@ -650,3 +650,20 @@ dialog.modal::backdrop { background: rgba(0,0,0,.35); }
 
 .tarjeta-estrecha { max-width: 640px; padding: 4px 24px 16px; }
 .tarjeta-estrecha h3 { margin-top: 1rem; }
+
+/* --- Responsable bloqueado: el nombre no cambia, solo se marca el estado actual --- */
+.etiqueta-bloqueado { background: #EEE; color: var(--texto-suave); border: 1px solid #D5D5D5; font-size: 11px; margin-left: .35rem; vertical-align: middle; }
+
+/* --- Simular correo --- */
+main > form.formulario.formulario-simulador { max-width: 760px; gap: 1rem; padding: 22px 26px; }
+.formulario-simulador label { margin-top: 0; }
+.formulario-simulador .campo { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+.formulario-simulador .campos-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.formulario-simulador .ayuda { margin: 0; font-size: .78rem; color: var(--texto-suave); }
+.formulario-simulador textarea { min-height: 140px; resize: vertical; }
+.formulario-simulador input[type=file] { font-size: .85rem; }
+.formulario-simulador input[type=file]::file-selector-button {
+    background: #1F1F1F; color: #fff; border: 0; border-radius: var(--radio-chico); padding: .35rem .8rem; margin-right: .6rem; cursor: pointer;
+}
+.formulario-simulador .error-campo { margin: 0; }
+@media (max-width: 640px) { .formulario-simulador .campos-fila { grid-template-columns: 1fr; } }

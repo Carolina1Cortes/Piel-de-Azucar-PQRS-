@@ -11,37 +11,56 @@
 <main>
     <p><a th:href="@{/}">← Volver a la bandeja</a></p>
     <h2>Simular correo entrante</h2>
-    <p class="nota">Crea una PQRS como si hubiera llegado un correo por Gmail. No usa internet. Elegir el tipo de
-        consulta es opcional: si lo dejas en blanco, el sistema lo clasifica automáticamente por el asunto y el mensaje
-        y, si nada coincide, queda "Por clasificar manualmente". La prioridad y el plazo (15 días hábiles) salen del
-        tipo de consulta resultante.</p>
+    <p class="nota">Crea una PQRS como si hubiera llegado un correo por Gmail. No usa internet.</p>
 
-    <form th:action="@{/simulador}" th:object="${formulario}" method="post" class="formulario">
+    <form th:action="@{/simulador}" th:object="${formulario}" method="post" enctype="multipart/form-data"
+          class="formulario formulario-simulador">
         <div class="mensaje error" th:if="${#fields.hasGlobalErrors()}" th:each="e : ${#fields.globalErrors()}" th:text="${e}">Error</div>
 
-        <label for="nombre">Nombre de la persona cliente</label>
-        <input id="nombre" type="text" th:field="*{nombre}">
-        <p class="error-campo" th:if="${#fields.hasErrors('nombre')}" th:errors="*{nombre}">Error</p>
+        <div class="campos-fila">
+            <div class="campo">
+                <label for="nombre">Nombre completo</label>
+                <input id="nombre" type="text" placeholder="Ej. Camila Rojas" th:field="*{nombre}">
+                <p class="error-campo" th:if="${#fields.hasErrors('nombre')}" th:errors="*{nombre}">Error</p>
+            </div>
+            <div class="campo">
+                <label for="correo">Correo electrónico</label>
+                <input id="correo" type="email" placeholder="camila.rojas@example.com" th:field="*{correo}">
+                <p class="error-campo" th:if="${#fields.hasErrors('correo')}" th:errors="*{correo}">Error</p>
+            </div>
+        </div>
 
-        <label for="correo">Correo de la persona cliente</label>
-        <input id="correo" type="email" th:field="*{correo}">
-        <p class="error-campo" th:if="${#fields.hasErrors('correo')}" th:errors="*{correo}">Error</p>
+        <div class="campo">
+            <label for="asunto">Asunto</label>
+            <input id="asunto" type="text" placeholder="Ej. Mi pedido llegó incompleto" th:field="*{asunto}">
+            <p class="error-campo" th:if="${#fields.hasErrors('asunto')}" th:errors="*{asunto}">Error</p>
+        </div>
 
-        <label for="tipoConsultaId">Tipo de consulta (opcional)</label>
-        <select id="tipoConsultaId" th:field="*{tipoConsultaId}">
-            <option value="">Clasificar automáticamente</option>
-            <option th:each="t : ${tipos}" th:value="${t.id}"
-                    th:text="${t.categoria.etiqueta} + ' — ' + ${t.descripcion} + ' (' + ${t.prioridadPorDefecto.etiqueta} + ')'">Tipo</option>
-        </select>
-        <p class="error-campo" th:if="${#fields.hasErrors('tipoConsultaId')}" th:errors="*{tipoConsultaId}">Error</p>
+        <div class="campo">
+            <label for="cuerpo">Mensaje</label>
+            <textarea id="cuerpo" rows="6" placeholder="Describe el caso como lo escribiría la persona cliente…" th:field="*{cuerpo}"></textarea>
+            <p class="error-campo" th:if="${#fields.hasErrors('cuerpo')}" th:errors="*{cuerpo}">Error</p>
+        </div>
 
-        <label for="asunto">Asunto</label>
-        <input id="asunto" type="text" th:field="*{asunto}">
-        <p class="error-campo" th:if="${#fields.hasErrors('asunto')}" th:errors="*{asunto}">Error</p>
+        <div class="campo">
+            <label for="adjuntos">Adjuntos <span class="nota">(opcional)</span></label>
+            <input id="adjuntos" type="file" name="adjuntos" multiple
+                   accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+            <p class="ayuda">Imágenes JPG o PNG y documentos PDF, hasta 5 archivos<span th:if="${tamanoMaximo != null}"
+                th:text="' y ' + ${tamanoMaximo} + ' en total'"> y 10 MB en total</span>.</p>
+        </div>
 
-        <label for="cuerpo">Mensaje</label>
-        <textarea id="cuerpo" rows="6" th:field="*{cuerpo}"></textarea>
-        <p class="error-campo" th:if="${#fields.hasErrors('cuerpo')}" th:errors="*{cuerpo}">Error</p>
+        <div class="campo">
+            <label for="tipoConsultaId">Tipo de consulta <span class="nota">(opcional)</span></label>
+            <select id="tipoConsultaId" th:field="*{tipoConsultaId}">
+                <option value="">Clasificar automáticamente</option>
+                <option th:each="t : ${tipos}" th:value="${t.id}"
+                        th:text="${t.categoria.etiqueta} + ' — ' + ${t.descripcion} + ' (' + ${t.prioridadPorDefecto.etiqueta} + ')'">Tipo</option>
+            </select>
+            <p class="ayuda">Si lo dejas así, el sistema lo deduce por el asunto y el mensaje; si nada coincide, queda
+                "Por clasificar manualmente". La prioridad y el plazo (15 días hábiles) salen del tipo resultante.</p>
+            <p class="error-campo" th:if="${#fields.hasErrors('tipoConsultaId')}" th:errors="*{tipoConsultaId}">Error</p>
+        </div>
 
         <button class="boton" type="submit">Recibir correo</button>
     </form>
