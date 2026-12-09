@@ -26,7 +26,7 @@ Por defecto la aplicación funciona **sin Gmail y sin servicios externos**: usa 
 - **Plantillas de respuesta** (`/plantillas`, CU-05-HU-01): el Líder de Servicio (rol Admin) crea, edita y elimina plantillas con título, categoría (Envíos, Devoluciones, ...), un tipo de consulta opcional (el que permite sugerirla en los casos de ese tipo) y variables dinámicas (`{nombre}`, `{radicado}`, `{fecha_limite}`). Una variable mal escrita se rechaza al guardar. Las plantillas se leen siempre de la base de datos, sin caché.
 - **Notas internas:** el operador responsable (o un Admin) puede agregar notas al caso. Quedan solo en la bitácora, visibles para el equipo; nunca se envían ni aparecen en la conversación con la persona cliente. La regla de qué acciones exigen una nota está en `TipoAccion.exigeNotaInterna()` (hoy: resolver y la propia nota); esas acciones se rechazan si no traen nota.
 - **Sugerencia de plantillas en la pantalla del caso** (CU-05-HU-03): al responder, se sugieren plantillas activas en tres vías y sin repetirlas, indicando su origen: por el tipo de consulta exacto ("Por tipo"), por la misma categoría ("Por categoría", hasta cinco) y por palabras clave del correo ("Por palabras clave"). Las plantillas tienen un campo "Palabras clave" (separadas por coma) que se edita al crearlas o editarlas.
-- **Escalar y delegar casos** (CU-03-HU-05 y HU-06): desde la pantalla del caso. Escalar pasa el caso a estado `ESCALADA` y sube su prioridad un nivel; la nota interna es opcional. El Admin no escala directo (es la última instancia): el Operador solicita el escalamiento y el Admin lo acepta o rechaza. Delegar reasigna el responsable a otro operador no bloqueado y deja el caso en `DELEGADA` (sirve para sacar los casos de un operador bloqueado). Ambas quedan en la bitácora.
+- **Escalar y delegar casos** (CU-03-HU-05, HU-06, HU-08): solo el Admin escala o delega directamente, siempre con nota. Escalar deja el caso en `ESCALADA` y sube su prioridad; delegar reasigna el responsable a otro operador no bloqueado y deja el caso en `DELEGADA`. El Operador no actúa directo: **solicita** el escalamiento o la delegación con un motivo (y, al delegar, un operador sugerido), y el caso solo cambia cuando un Admin acepta la solicitud; si la rechaza, deja una nota y el caso sigue igual. Las solicitudes pendientes se gestionan en `/solicitudes` (solo Admin). Todo queda en la bitácora.
 - **Control optimista de concurrencia** (CU-03-HU-07): `Pqrs` lleva una columna `version` (`@Version`). Si dos operadores toman o modifican el mismo caso a la vez, el segundo recibe un mensaje claro en vez de pisar el cambio del primero.
 - **Módulo de operadores** (`/operadores`, CU-06-HU-01 y HU-02, solo Admin): lista los usuarios con su rol y estado y permite crear (nombre, correo único, rol y contraseña inicial definida por el Admin y guardada con BCrypt), editar nombre y rol, bloquear y desbloquear. No se borran usuarios porque la bitácora los referencia. No se puede bloquear a sí mismo ni al último Admin activo; el bloqueo queda en la bitácora (`OPERADOR_BLOQUEADO`). Un Operador que entre recibe un error 403.
 - **Estadísticas por operador** (`/operadores/estadisticas`, CU-06-HU-03, solo Admin): se abre desde `/operadores` y tiene filtro de fechas (por defecto, los últimos 30 días). Muestra por operador los casos tomados, las respuestas enviadas, los casos resueltos, en curso, vencidos, los casos críticos atendidos y los días promedio entre la llegada y la resolución, con una fila de totales del equipo. No muestra datos personales de las personas cliente.
@@ -100,7 +100,7 @@ La autenticación y el control de acceso se implementan con Spring Security.
 
 Los módulos de administración son solo para el rol Admin (Líder de Servicio); un Operador recibe un error 403 al entrar a las plantillas de respuesta (`/plantillas`), al módulo de operadores (`/operadores`) y a las estadísticas (`/operadores/estadisticas`).
 
-La visibilidad de casos por rol está parcialmente aplicada: un Operador que intente abrir el detalle de un caso ajeno (con otro responsable) recibe un 404 y el Admin ve todos los casos. El filtro de la **bandeja** por rol (que un Operador solo liste sus casos y los que no tienen responsable) está implementado y probado en la capa de servicios, pero **todavía no está conectado** a la pantalla de inicio, así que en la bandeja aún se listan todos los casos para cualquier usuario autenticado. Conectarlo es trabajo pendiente.
+La visibilidad de casos por rol está aplicada de extremo a extremo: un Operador solo ve sus propios casos y los que no tienen responsable, tanto en la bandeja como en la búsqueda, los filtros y las notificaciones; si intenta abrir el detalle de un caso ajeno recibe un 404. El Admin ve todos los casos. La regla vive en `PqrsService.buscar` (con `JpaSpecificationExecutor`) y se aplica en la pantalla de inicio.
 
 ## Base de datos y persistencia
 
@@ -185,41 +185,43 @@ La consola debe utilizarse únicamente en el entorno local de desarrollo.
 
 ## Pruebas y cobertura
 
-Ejecutar todas las pruebas:
+> Las pruebas corren con **JDK 21**. Con una versión más nueva de Java, las pruebas con Mockito y la cobertura de JaCoCo fallan por incompatibilidad del instrumentador, no por la lógica. Comprueba con `java -version`.
+
+Todas las pruebas se ejecutan sin internet ni Gmail (siempre con el canal simulado) y sobre H2 en memoria.
 
 ```bash
-./mvnw test
+./mvnw test             # ejecuta toda la suite
+./mvnw verify           # suite + regla de cobertura de JaCoCo (80 % en servicios)
+./mvnw test -Dtest=FlujoCompletoE2ETest   # solo la prueba de extremo a extremo
 ```
 
-Ejecutar la verificación completa, incluida la regla de cobertura de JaCoCo:
+Si en Linux o macOS aparece `Permission denied`, el script perdió el permiso de ejecución: usa `sh mvnw verify` o `chmod +x mvnw`. El informe de cobertura queda en `target/site/jacoco/index.html`.
 
-```bash
-./mvnw verify
-```
+### Qué prueba cada nivel
 
-Si en Linux o macOS aparece `Permission denied` al ejecutar `./mvnw`, el script perdió el permiso de ejecución: usa `sh mvnw verify` o `chmod +x mvnw`.
+| Nivel | Cómo | Qué comprueba | Qué no comprueba |
+|---|---|---|---|
+| Servicios | JUnit 5 + Mockito, sin Spring | Reglas de negocio (clasificar, plazo de 15 días hábiles, tomar, responder, escalar/delegar, notificaciones, permisos) | No toca base de datos ni web |
+| Repositorios | `@DataJpaTest` sobre H2 | Consultas derivadas, búsqueda por filtros y persistencia | No prueba reglas de negocio ni vistas |
+| Controladores | `@WebMvcTest` con `MockMvc` | Rutas, pantallas, validación de formularios y códigos 403/404 | No levanta la base de datos real; los servicios van simulados |
+| Integración | `@SpringBootTest` | Autenticación, seguridad por rol y flujos completos | No usa navegador ni servicios externos |
+| Aplicación | `@SpringBootTest` | Que el contexto de Spring Boot arranca | — |
 
-JaCoCo exige al menos un **80 % de cobertura de líneas en el paquete `servicios`**. El informe HTML se genera en:
+La cobertura mínima se exige solo sobre `servicios`, donde vive la lógica de negocio.
 
-```text
-target/site/jacoco/index.html
-```
+### Prueba de extremo a extremo (`FlujoCompletoE2ETest`)
+
+Levanta la aplicación completa (`@SpringBootTest` + `MockMvc`, login real, H2 en memoria propia y canal simulado) y recorre el sistema sin navegador ni internet. Son tres pruebas independientes:
+
+1. **Ciclo de una PQRS:** un correo por `/simulador` crea el caso con propuesta de automatización → se filtra en la bandeja y llega la notificación → confirmar la automatización envía la respuesta y deja el caso en atención → el operador solicita escalar y el Admin acepta → el Admin crea otro operador y delega → cada operador solo ve lo suyo (404 a casos ajenos) → resolver con categoría y nota; un caso resuelto ya no admite respuestas.
+2. **Autoprotección del Admin:** no puede cambiarse el rol ni bloquearse y siempre queda un Admin activo.
+3. **Seguridad:** sin sesión todo lleva al login; un Operador recibe 403 en los módulos de Admin; una cuenta bloqueada no entra; los recursos estáticos del login (`/css`, `/js`, `/img`) se sirven sin sesión.
+
+No cubre el envío real por Gmail (SMTP/IMAP): eso es la prueba manual M12 con una cuenta real.
 
 ### Integración continua
 
-Cada Pull Request dirigido a `main` ejecuta `./mvnw verify` con JDK 21 mediante GitHub Actions (`.github/workflows/ci.yml`). Así, la verificación y la regla de cobertura se comprueban automáticamente antes de fusionar.
-
-La suite contempla distintos niveles de prueba:
-
-| Tipo | Alcance |
-|---|---|
-| Servicios | Reglas de negocio, mediante pruebas unitarias con Mockito. |
-| Repositorios | Consultas y persistencia sobre el esquema de H2. |
-| Controladores | Rutas, pantallas y validación de formularios. |
-| Integración | Autenticación, seguridad y flujos completos de atención. |
-| Aplicación | Verificación de que el contexto de Spring Boot inicia correctamente. |
-
-Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `EntradaSimuladaServiceTest`, `RecepcionProgramadaServiceTest`, `ConexionCanalServiceTest`, `AdjuntoServiceTest`, `RespuestaSugeridaServiceTest`, `ClasificacionServiceTest`, `SeleccionCanalTest`, `BuzonSimuladoTest`, `LectorCorreoSimuladoTest`, `RepositoriosTest`, `InicioControllerTest`, `CasoControllerTest`, `SimuladorControllerTest`, `PlantillaServiceTest`, `PlantillaControllerTest`, `PlantillaAdjuntoControllerTest`, `SeguridadIntegracionTest`, `FlujoCasoCriticoIntegracionTest` y `ApoloApplicationTests`.
+Cada Pull Request a `main` ejecuta `./mvnw verify` con JDK 21 mediante GitHub Actions (`.github/workflows/ci.yml`), así que la verificación y la cobertura se comprueban antes de fusionar.
 
 ## Datos de referencia y fuentes
 
@@ -236,7 +238,7 @@ Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `En
 | Corrección manual del tipo tras la clasificación | Implementada |
 | Asignación de prioridad según el tipo de consulta | Implementada |
 | Cálculo de plazos en días hábiles | Implementado |
-| Bandeja con filtros Todos / Críticos | Implementada |
+| Bandeja con barra de filtros (búsqueda, categoría, prioridad, estado, automatización, responsable y orden) y paginación | Implementada (M16, M18) |
 | Toma y autoasignación de casos | Implementada |
 | Respuesta mediante canal simulado | Implementada |
 | Adjuntos en la respuesta (JPG, PNG o PDF; máximo 5, validados por tipo y tamaño) | Implementada (CU-02-HU-02) |
@@ -253,13 +255,16 @@ Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `En
 | Lector de entrada por Gmail (IMAP, programado) | Implementada (M6, M6b, M14); se activa con las mismas credenciales de Gmail |
 | Canal intercambiable por interfaces (simulado ↔ Gmail) | Implementada (M14): un bean por puerto según las credenciales; el simulador recorre el mismo camino que Gmail |
 | Respuestas en el mismo hilo del correo del cliente | Implementada (M10c) |
-| Escalar y delegar casos desde la interfaz | Implementada (M9) |
+| Escalar y delegar casos (solo Admin decide; el Operador solicita con motivo) | Implementada (M9, M19b) |
 | Resolver casos desde la interfaz (categoría y nota interna obligatorias) | Implementada (E5-13) |
 | Control optimista de concurrencia al tomar o modificar un caso | Implementada (M10a) |
 | Administración de operadores desde la interfaz | Implementada (M8) |
 | Estadísticas por operador | Implementada (M8b) |
 | Visibilidad por rol en el detalle del caso (404 a casos ajenos) | Implementada (M10b) |
-| Filtro de la bandeja por rol | Pendiente de conectar (regla en el servicio; falta en la pantalla de inicio) |
+| Bandeja, búsqueda y filtros por rol | Implementada (M16, M18) |
+| Notificaciones y automatización supervisada | Implementada (M19, M20, M22) |
+| Solicitudes de escalar y delegar (Operador solicita, Admin decide) | Implementada (M19b, M22b) |
+| Prueba de extremo a extremo automatizada | Implementada (M26, `FlujoCompletoE2ETest`) |
 | Prueba de punta a punta con la cuenta Gmail real | Pendiente (M12, humana) |
 
 ### Limitaciones conocidas
@@ -267,7 +272,7 @@ Entre las pruebas se encuentran `PqrsServiceTest`, `DiasHabilesServiceTest`, `En
 - **Palabras clave de clasificación:** `ClasificacionService` clasifica por la columna `tipo_consulta.palabras_clave` (sin tildes ni mayúsculas, coincidencia por inicio de palabra) y deja el caso en "Por clasificar manualmente" si nada coincide. Las palabras clave de `data.sql` son provisionales y deben validarse con la dueña del negocio.
 - **Gmail apagado por defecto:** sin credenciales la aplicación corre en modo simulado (`CanalSimulado` y `LectorCorreoSimulado`) y no se conecta a internet; con el usuario y la clave de aplicación pasa a modo Gmail (SMTP e IMAP) y el lector real se activa con esas mismas credenciales. Ver [Configuración de Gmail](#configuración-de-gmail).
 - **Plantillas semilla:** `data.sql` ya no revierte las ediciones ni inactivaciones de las plantillas semilla (ids 1 a 4) al reiniciar (M3); una base nueva sigue cargando las cuatro.
-- **Visibilidad de la bandeja:** un Operador no puede abrir el detalle de un caso ajeno (recibe 404) y el Admin ve todo, pero el **filtro de la bandeja por rol** quedó implementado en el servicio y aún no está conectado a la pantalla de inicio, así que la bandeja todavía lista todos los casos para cualquier usuario autenticado. Es trabajo pendiente y la regla debe validarse con el equipo.
+- **Prueba con Gmail real:** falta solo la prueba manual de punta a punta con una cuenta Gmail real (M12): correo con adjunto que llega, caso clasificado, notificación y respuesta en el mismo hilo. Todo lo demás está cubierto por la prueba de extremo a extremo automatizada en modo simulado.
 
 El estado de cada elemento comprometido en la Entrega 5 está en [docs/ENTREGA_5.md](docs/ENTREGA_5.md).
 
@@ -340,7 +345,7 @@ Nunca subas credenciales al repositorio ni las compartas en el chat. Para config
 
 Consultar [`docs/PLAN_KIRO.md`](docs/PLAN_KIRO.md) y el tablero del equipo: <https://github.com/users/Carolina1Cortes/projects/1/views/1>.
 
-Queda pendiente conectar el filtro de la bandeja por rol a la pantalla de inicio y la prueba de punta a punta con la cuenta Gmail real (correo que llega, caso clasificado, respuesta recibida), junto con la etiqueta de versión y la entrega final (M12).
+Lo único pendiente es la prueba manual de punta a punta con la cuenta Gmail real (correo con adjunto que llega, caso clasificado, notificación y respuesta en el mismo hilo), la etiqueta de versión y la entrega final (M12).
 
 ## Convenciones del equipo
 
@@ -348,7 +353,10 @@ Consultar [`CONVENCIONES.md`](CONVENCIONES.md).
 
 ## Declaración del uso de inteligencia artificial
 
-Durante el Sprint 1 el equipo usó **Claude (Anthropic)** como herramienta de apoyo. Se utilizó para generar el andamiaje inicial a partir del documento de contexto del proyecto: estructura de paquetes, `pom.xml`, entidades, repositorios, `schema.sql`, `data.sql`, pruebas y borradores de la documentación.
- 
-Todo el código fue revisado, ejecutado y ajustado por el equipo, que responde por él.
+El equipo usó inteligencia artificial como herramienta de apoyo en todo el proyecto, con dos usos diferenciados:
+
+- **Claude (Anthropic):** andamiaje inicial del Sprint 1 (estructura de paquetes, `pom.xml`, entidades, repositorios, `schema.sql`, `data.sql`, primeras pruebas y borradores de documentación) y, en la entrega final, el **diseño de las pantallas** (CSS y plantillas, tareas M21 y M23).
+- **Kiro (Amazon):** comportamiento y reglas de negocio de la entrega final guiado por `docs/PLAN_KIRO.md` (clasificación, canal intercambiable simulado/Gmail, notificaciones y automatización supervisada, solicitudes de escalar y delegar, filtros y bandeja por rol, y la prueba de extremo a extremo), entregando cada tarea en su propio Pull Request.
+
+Todo el código, las pruebas y los datos generados con IA fueron revisados, ejecutados y ajustados por el equipo, que responde por el resultado.
  
