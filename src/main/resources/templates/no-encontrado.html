@@ -7,10 +7,13 @@
     <link rel="stylesheet" th:href="@{/css/apolo.css}">
 </head>
 <body>
-<main>
-    <h2>No encontrado</h2>
-    <p th:text="${mensaje}">El recurso no existe.</p>
-    <p><a th:href="@{/}">← Volver a la bandeja</a></p>
+<header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
+<main class="pagina-estado">
+    <section class="tarjeta tarjeta-estado">
+        <h2 class="titulo-tarjeta">No encontrado</h2>
+        <p th:text="${mensaje}">El recurso no existe.</p>
+        <p><a class="boton secundario" th:href="@{/}">← Volver a la bandeja</a></p>
+    </section>
 </main>
 </body>
 </html>

@@ -23,6 +23,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import co.edu.unal.apolo.dominio.Adjunto;
 import co.edu.unal.apolo.dominio.Canal;
@@ -56,6 +60,7 @@ class PqrsServiceTest {
     @Mock private CanalMensajeria canal;
     @Mock private DiasHabilesService diasHabiles;
     @Mock private AdjuntoService adjuntoService;
+    @Mock private NotificacionService notificacionService;
 
     private PqrsService servicio;
 
@@ -63,7 +68,7 @@ class PqrsServiceTest {
     void preparar() {
         Clock reloj = Clock.fixed(Instant.parse("2026-11-04T15:00:00Z"), ZoneId.of("UTC"));
         servicio = new PqrsService(pqrsRepository, usuarioRepository, mensajeRepository, bitacoraRepository,
-                canal, diasHabiles, adjuntoService, reloj);
+                canal, diasHabiles, adjuntoService, notificacionService, reloj);
     }
 
     // ---------- consultas
@@ -161,6 +166,113 @@ class PqrsServiceTest {
         assertThat(detalle.bitacora()).hasSize(1);
         assertThat(detalle.bitacora().get(0).accion()).isEqualTo(TipoAccion.CASO_TOMADO);
         assertThat(detalle.bitacora().get(0).usuario()).isEqualTo("Operador Uno");
+    }
+
+    // ---------- buscar: paginación y mapeo (la matriz de filtros, orden y rol se prueba sobre H2 en PqrsBusquedaRepositorioTest)
+
+    @Test
+    void buscarDevuelveUnaPaginaDeResumenConLosDiasHabilesCalculados() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs uno = pqrs(1L, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, null);
+        uno.setFechaLimite(LocalDate.of(2026, 11, 12));
+        Pqrs dos = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        dos.setFechaLimite(LocalDate.of(2026, 11, 3));
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+        when(pqrsRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(uno, dos)));
+        when(diasHabiles.diasHabilesRestantes(HOY, uno.getFechaLimite())).thenReturn(4);
+        when(diasHabiles.diasHabilesRestantes(HOY, dos.getFechaLimite())).thenReturn(-1);
+
+        Page<ResumenPqrs> pagina = servicio.buscar(FiltroPqrs.vacio(), CORREO_OPERADOR, 0);
+
+        assertThat(pagina.getContent()).extracting(ResumenPqrs::pqrs).containsExactly(uno, dos);
+        assertThat(pagina.getContent().get(0).diasHabilesRestantes()).isEqualTo(4);
+        assertThat(pagina.getContent().get(1).vencida()).isTrue();
+    }
+
+    @Test
+    void buscarPideLaPaginaDe20YNuncaUnaPaginaNegativa() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+        when(pqrsRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        servicio.buscar(FiltroPqrs.vacio(), CORREO_OPERADOR, -5);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(pqrsRepository).findAll(any(Specification.class), captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isZero();
+        assertThat(captor.getValue().getPageSize()).isEqualTo(20);
+    }
+
+    @Test
+    void buscarConUnFiltroNuloUsaElFiltroVacio() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+        when(pqrsRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        Page<ResumenPqrs> pagina = servicio.buscar(null, CORREO_OPERADOR, 0);
+
+        assertThat(pagina.getContent()).isEmpty();
+        verify(pqrsRepository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void buscarLanzaSiElUsuarioNoExiste() {
+        when(usuarioRepository.findByCorreo("fantasma@pieldeazucar.co")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.buscar(FiltroPqrs.vacio(), "fantasma@pieldeazucar.co", 0))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+        verify(pqrsRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void elDetalleDeUnCasoAjenoLeDevuelveAUnOperadorRecursoNoEncontrado() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario otro = usuario(5L, Rol.OPERADOR, false);
+        Pqrs ajeno = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, otro);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(ajeno));
+        when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
+
+        assertThatThrownBy(() -> servicio.detalle(4L, CORREO_OPERADOR))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessageContaining("4");
+        verifyNoInteractions(mensajeRepository, bitacoraRepository);
+    }
+
+    @Test
+    void elDetalleDeUnCasoPropioNoLanzaParaElOperador() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs propio = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararDetalle(propio, operador);
+
+        DetalleCaso detalle = servicio.detalle(4L, CORREO_OPERADOR);
+
+        assertThat(detalle.pqrs()).isSameAs(propio);
+    }
+
+    @Test
+    void elDetalleDeUnCasoSinResponsableNoLanzaParaElOperador() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs sinAsignar = pqrs(1L, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, null);
+        prepararDetalle(sinAsignar, operador);
+
+        DetalleCaso detalle = servicio.detalle(1L, CORREO_OPERADOR);
+
+        assertThat(detalle.pqrs()).isSameAs(sinAsignar);
+    }
+
+    @Test
+    void elDetalleDeUnCasoAjenoNoLanzaParaUnAdmin() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Usuario otro = usuario(5L, Rol.OPERADOR, false);
+        Pqrs ajeno = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, otro);
+        prepararDetalle(ajeno, admin);
+
+        DetalleCaso detalle = servicio.detalle(4L, CORREO_OPERADOR);
+
+        assertThat(detalle.pqrs()).isSameAs(ajeno);
     }
 
     // ---------- tomar caso
@@ -354,7 +466,8 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
         when(usuarioRepository.findByCorreo(CORREO_OPERADOR)).thenReturn(Optional.of(operador));
         when(mensajeRepository.findByPqrsIdOrderByFechaAsc(4L)).thenReturn(List.of(entrante));
-        when(adjuntoService.nombresPorMensaje(4L)).thenReturn(java.util.Map.of(20L, List.of("foto.jpg")));
+        when(adjuntoService.adjuntosPorMensaje(4L)).thenReturn(
+                java.util.Map.of(20L, List.of(new AdjuntoResumen(77L, "foto.jpg"))));
         when(adjuntoService.tamanoMaximoLegible(Canal.GMAIL)).thenReturn("10 MB");
 
         DetalleCaso detalle = servicio.detalle(4L, CORREO_OPERADOR);
@@ -362,6 +475,7 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         assertThat(detalle.mensajes()).singleElement()
                 .extracting(DetalleCaso.MensajeVista::adjuntos)
                 .isEqualTo(List.of("foto.jpg"));
+        assertThat(detalle.mensajes().get(0).adjuntoIds()).containsExactly(77L);
         assertThat(detalle.tamanoMaximoAdjuntos()).isEqualTo("10 MB");
     }
 
@@ -1034,7 +1148,7 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
         Usuario operador = usuario(2L, Rol.OPERADOR, false);
         Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
 
-        for (TipoAccion accion : new TipoAccion[] {TipoAccion.CASO_RESUELTO, TipoAccion.ESCALADA}) {
+        for (TipoAccion accion : new TipoAccion[] {TipoAccion.CASO_RESUELTO, TipoAccion.NOTA_INTERNA}) {
             assertThatThrownBy(() -> servicio.registrar(caso, operador, accion, null, null))
                     .isInstanceOf(ReglaNegocioException.class)
                     .hasMessage("La nota interna es obligatoria para esta acción");
@@ -1107,6 +1221,413 @@ void tomarCasoNoCriticoLoPasaAEnAtencion() {
 
         assertThat(sinPermiso.puedeAgregarNota()).isFalse();
         assertThat(sinPermiso.motivoNotaBloqueada()).isEqualTo("Toma el caso antes de agregar notas internas");
+    }
+
+    // ---------- escalar (CU-03-HU-05)
+
+    // M19b: escalar directo es solo de Admin; el Operador recibe una ReglaNegocioException y usa las solicitudes.
+    @Test
+    void unOperadorNoPuedeEscalarDirectamente() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "Nota"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("Solo un Admin puede escalar");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void escalarSinNotaEsValidoYNoGuardaNotaEnLaBitacora() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.MEDIA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
+
+        servicio.escalarCaso(4L, CORREO_OPERADOR, "   ");
+
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.ESCALADA);
+        assertThat(caso.getPrioridad()).isEqualTo(Prioridad.ALTA);
+        ArgumentCaptor<RegistroBitacora> captor = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(captor.capture());
+        assertThat(captor.getValue().getAccion()).isEqualTo(TipoAccion.ESCALADA);
+        assertThat(captor.getValue().getNotasInternas()).isNull();
+    }
+
+    @Test
+    void escalarUnCasoCriticoDejaLaPrioridadEnCritica() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.CRITICA, EstadoPqrs.ATENCION_INMEDIATA, admin);
+        prepararNota(caso, admin);
+
+        servicio.escalarCaso(4L, CORREO_OPERADOR, null);
+
+        assertThat(caso.getPrioridad()).isEqualTo(Prioridad.CRITICA);
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.ESCALADA);
+    }
+
+    @Test
+    void escalarConNotaPasaAEscaladaYRegistraBitacora() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        admin.setNombre("Paula Admin");
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
+
+        Pqrs escalado = servicio.escalarCaso(4L, CORREO_OPERADOR, "  Supera lo que puedo resolver.  ");
+
+        assertThat(escalado.getEstado()).isEqualTo(EstadoPqrs.ESCALADA);
+        assertThat(escalado.getPrioridad()).isEqualTo(Prioridad.CRITICA);
+        verify(pqrsRepository).save(caso);
+        ArgumentCaptor<RegistroBitacora> captor = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(captor.capture());
+        assertThat(captor.getValue().getAccion()).isEqualTo(TipoAccion.ESCALADA);
+        assertThat(captor.getValue().getMotivo()).contains("Prioridad: Alta → Crítica");
+        assertThat(captor.getValue().getNotasInternas()).isEqualTo("Supera lo que puedo resolver.");
+        assertThat(captor.getValue().getUsuario()).isSameAs(admin);
+        assertThat(captor.getValue().getPqrs()).isSameAs(caso);
+    }
+
+    @Test
+    void rechazaEscalarUnCasoResuelto() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs resuelta = pqrs(3L, Prioridad.MEDIA, EstadoPqrs.RESUELTA, admin);
+        prepararNota(resuelta, admin);
+
+        assertThatThrownBy(() -> servicio.escalarCaso(3L, CORREO_OPERADOR, "Nota"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El caso ya fue resuelto");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void rechazaEscalarUnCasoSinResponsable() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.PENDIENTE, null);
+        prepararNota(caso, admin);
+
+        assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "Nota"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Toma el caso antes de escalarlo");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void unAdminSiPuedeEscalarUnCasoDeUnOperador() {
+        Usuario operador = usuario(5L, Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararNota(caso, admin);
+
+        servicio.escalarCaso(4L, CORREO_OPERADOR, "Lo reviso desde administración.");
+
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.ESCALADA);
+        ArgumentCaptor<RegistroBitacora> captor = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(captor.capture());
+        assertThat(captor.getValue().getUsuario()).isSameAs(admin);
+    }
+
+    @Test
+    void unAdminBloqueadoNoPuedeEscalar() {
+        Usuario bloqueado = usuario(3L, Rol.ADMIN, true);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, bloqueado);
+        prepararNota(caso, bloqueado);
+
+        assertThatThrownBy(() -> servicio.escalarCaso(4L, CORREO_OPERADOR, "Nota"))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El operador está bloqueado y no puede escalar casos");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    // ---------- delegar (CU-03-HU-06)
+
+    // M19b: delegar directo es solo de Admin; el Operador recibe una ReglaNegocioException y usa las solicitudes.
+    @Test
+    void unOperadorNoPuedeDelegarDirectamente() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 5L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("Solo un Admin puede delegar");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void delegarCambiaElResponsableYRegistraBitacora() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        admin.setNombre("Paula Admin");
+        Usuario destino = usuario(5L, Rol.OPERADOR, false);
+        destino.setNombre("Operador Cinco");
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
+
+        Pqrs delegado = servicio.delegarCaso(4L, CORREO_OPERADOR, 5L);
+
+        assertThat(delegado.getResponsable()).isSameAs(destino);
+        assertThat(delegado.getEstado()).isEqualTo(EstadoPqrs.DELEGADA);
+        verify(pqrsRepository).save(caso);
+        ArgumentCaptor<RegistroBitacora> captor = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(captor.capture());
+        assertThat(captor.getValue().getAccion()).isEqualTo(TipoAccion.DELEGADA);
+        assertThat(captor.getValue().getMotivo()).contains("Operador Cinco");
+        assertThat(captor.getValue().getUsuario()).isSameAs(admin);
+    }
+
+    @Test
+    void rechazaDelegarAUnOperadorBloqueado() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Usuario destino = usuario(5L, Rol.OPERADOR, true);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
+
+        assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 5L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("No puedes delegar a un operador bloqueado");
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.EN_ATENCION);
+        verify(pqrsRepository, never()).save(any());
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void rechazaDelegarAUnOperadorInexistente() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
+        when(usuarioRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 99L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El operador destino no existe");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void rechazaDelegarUnCasoResuelto() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs resuelta = pqrs(3L, Prioridad.MEDIA, EstadoPqrs.RESUELTA, admin);
+        prepararNota(resuelta, admin);
+
+        assertThatThrownBy(() -> servicio.delegarCaso(3L, CORREO_OPERADOR, 5L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El caso ya fue resuelto");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void delegarSirveParaSacarCasosDeUnOperadorBloqueado() {
+        Usuario bloqueado = usuario(3L, Rol.OPERADOR, true);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Usuario destino = usuario(5L, Rol.OPERADOR, false);
+        destino.setNombre("Operador Cinco");
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, bloqueado);
+        prepararNota(caso, admin);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
+
+        Pqrs delegado = servicio.delegarCaso(4L, CORREO_OPERADOR, 5L);
+
+        assertThat(delegado.getResponsable()).isSameAs(destino);
+        assertThat(delegado.getEstado()).isEqualTo(EstadoPqrs.DELEGADA);
+        ArgumentCaptor<RegistroBitacora> captor = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(captor.capture());
+        assertThat(captor.getValue().getUsuario()).isSameAs(admin);
+    }
+
+    @Test
+    void rechazaDelegarAlMismoResponsableActual() {
+        Usuario responsable = usuario(5L, Rol.OPERADOR, false);
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, responsable);
+        prepararNota(caso, admin);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(responsable));
+
+        assertThatThrownBy(() -> servicio.delegarCaso(4L, CORREO_OPERADOR, 5L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El caso ya lo atiende ese operador");
+        assertThat(caso.getEstado()).isEqualTo(EstadoPqrs.EN_ATENCION);
+        verify(pqrsRepository, never()).save(any());
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void elDetalleOfreceDelegarConLosOperadoresNoBloqueadosSinElResponsableActual() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario destino = usuario(5L, Rol.OPERADOR, false);
+        destino.setNombre("Operador Cinco");
+        Usuario bloqueado = usuario(3L, Rol.OPERADOR, true);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, operador);
+        prepararDetalle(caso, operador);
+        when(usuarioRepository.findAll()).thenReturn(List.of(operador, destino, bloqueado));
+
+        DetalleCaso detalle = servicio.detalle(4L, CORREO_OPERADOR);
+
+        assertThat(detalle.puedeEscalar()).isTrue();
+        assertThat(detalle.motivoEscalarBloqueado()).isNull();
+        assertThat(detalle.puedeDelegar()).isTrue();
+        assertThat(detalle.operadoresDestino()).extracting(DetalleCaso.OperadorDestino::id)
+                .containsExactly(5L);
+        assertThat(detalle.operadoresDestino()).extracting(DetalleCaso.OperadorDestino::nombre)
+                .containsExactly("Operador Cinco");
+    }
+
+    // ---------- notificaciones de escalar y delegar (M19, CU-00-HU-04)
+
+    @Test
+    void escalarNotificaElCasoEscalado() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
+
+        servicio.escalarCaso(4L, CORREO_OPERADOR, "Supera lo que puedo resolver.");
+
+        verify(notificacionService).notificarCasoEscalado(caso);
+    }
+
+    @Test
+    void delegarNotificaAlOperadorQueRecibeElCaso() {
+        Usuario admin = usuario(1L, Rol.ADMIN, false);
+        Usuario destino = usuario(5L, Rol.OPERADOR, false);
+        destino.setNombre("Operador Cinco");
+        Pqrs caso = pqrs(4L, Prioridad.ALTA, EstadoPqrs.EN_ATENCION, admin);
+        prepararNota(caso, admin);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(destino));
+
+        servicio.delegarCaso(4L, CORREO_OPERADOR, 5L);
+
+        verify(notificacionService).notificarCasoDelegado(caso, destino);
+    }
+
+    // ---------- confirmar / descartar la automatización (M19, CU-02-HU-04)
+
+    private Pqrs casoAutomatizacionPendiente(Long id, Usuario responsable) {
+        Pqrs pqrs = pqrs(id, Prioridad.MEDIA, EstadoPqrs.PENDIENTE, responsable);
+        pqrs.setRadicado("PQRS-2026-00000" + id);
+        pqrs.setAutomatizacionEstado(co.edu.unal.apolo.dominio.EstadoAutomatizacion.PENDIENTE);
+        co.edu.unal.apolo.dominio.Cliente cliente = new co.edu.unal.apolo.dominio.Cliente();
+        cliente.setNombre("Camila Rojas");
+        pqrs.setCliente(cliente);
+        co.edu.unal.apolo.dominio.PlantillaRespuesta plantilla = new co.edu.unal.apolo.dominio.PlantillaRespuesta();
+        plantilla.setId(7L);
+        plantilla.setAsunto("Estado de tu pedido");
+        plantilla.setCuerpo("Hola {nombre}, tu caso {radicado} va en proceso.");
+        pqrs.setPlantillaPropuesta(plantilla);
+        return pqrs;
+    }
+
+    @Test
+    void confirmarLaAutomatizacionEnviaLaRespuestaDejaElCasoEnAtencionYResuelveLasNotificaciones() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        prepararNota(caso, operador);
+        when(notificacionService.personalizar(any(), any())).thenAnswer(i -> i.getArgument(0));
+
+        Pqrs resultado = servicio.confirmarAutomatizacion(4L, CORREO_OPERADOR);
+
+        assertThat(resultado.getEstado()).isEqualTo(EstadoPqrs.EN_ATENCION);
+        assertThat(resultado.getResponsable()).isSameAs(operador);
+        assertThat(resultado.getAutomatizacionEstado())
+                .isEqualTo(co.edu.unal.apolo.dominio.EstadoAutomatizacion.CONFIRMADA);
+
+        ArgumentCaptor<Mensaje> mensaje = ArgumentCaptor.forClass(Mensaje.class);
+        verify(mensajeRepository).save(mensaje.capture());
+        assertThat(mensaje.getValue().getDireccion()).isEqualTo(DireccionMensaje.SALIENTE);
+        verify(canal).enviar(mensaje.getValue());
+
+        ArgumentCaptor<RegistroBitacora> bitacora = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(bitacora.capture());
+        assertThat(bitacora.getValue().getAccion()).isEqualTo(TipoAccion.AUTOMATIZACION_CONFIRMADA);
+        verify(notificacionService).resolverLasDelCaso(4L);
+    }
+
+    @Test
+    void descartarLaAutomatizacionNoEnviaYResuelveLasNotificaciones() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, operador);
+        prepararNota(caso, operador);
+
+        Pqrs resultado = servicio.descartarAutomatizacion(4L, CORREO_OPERADOR);
+
+        assertThat(resultado.getAutomatizacionEstado())
+                .isEqualTo(co.edu.unal.apolo.dominio.EstadoAutomatizacion.DESCARTADA);
+        verify(canal, never()).enviar(any(Mensaje.class));
+        verify(canal, never()).enviar(any(), any());
+        ArgumentCaptor<RegistroBitacora> bitacora = ArgumentCaptor.forClass(RegistroBitacora.class);
+        verify(bitacoraRepository).save(bitacora.capture());
+        assertThat(bitacora.getValue().getAccion()).isEqualTo(TipoAccion.AUTOMATIZACION_DESCARTADA);
+        verify(notificacionService).resolverLasDelCaso(4L);
+    }
+
+    @Test
+    void noSePuedeConfirmarUnaAutomatizacionQueOtraPersonaYaDecidio() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, operador);
+        caso.setAutomatizacionEstado(co.edu.unal.apolo.dominio.EstadoAutomatizacion.CONFIRMADA);
+        prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.confirmarAutomatizacion(4L, CORREO_OPERADOR))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("ya fue decidida");
+        verify(mensajeRepository, never()).save(any());
+        verify(notificacionService, never()).resolverLasDelCaso(any());
+    }
+
+    @Test
+    void unOperadorBloqueadoNoPuedeDecidirLaAutomatizacion() {
+        Usuario bloqueado = usuario(3L, Rol.OPERADOR, true);
+        Pqrs caso = casoAutomatizacionPendiente(4L, bloqueado);
+        prepararNota(caso, bloqueado);
+
+        assertThatThrownBy(() -> servicio.descartarAutomatizacion(4L, CORREO_OPERADOR))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("bloqueado");
+        verify(bitacoraRepository, never()).save(any());
+    }
+
+    @Test
+    void unOperadorNoDecideLaAutomatizacionDeUnCasoAjeno() {
+        Usuario operador = usuario(2L, Rol.OPERADOR, false);
+        Usuario otro = usuario(5L, Rol.OPERADOR, false);
+        Pqrs caso = casoAutomatizacionPendiente(4L, otro);
+        prepararNota(caso, operador);
+
+        assertThatThrownBy(() -> servicio.confirmarAutomatizacion(4L, CORREO_OPERADOR))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+        verify(mensajeRepository, never()).save(any());
+    }
+
+    @Test
+    void laPropuestaDeAutomatizacionDevuelveElAsuntoYElCuerpoConLasVariablesReemplazadas() {
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
+        when(notificacionService.personalizar("Estado de tu pedido", caso)).thenReturn("Estado de tu pedido");
+        when(notificacionService.personalizar("Hola {nombre}, tu caso {radicado} va en proceso.", caso))
+                .thenReturn("Hola Camila Rojas, tu caso PQRS-2026-000004 va en proceso.");
+
+        PropuestaAutomatizacion propuesta = servicio.propuestaAutomatizacion(4L).orElseThrow();
+
+        assertThat(propuesta.plantillaId()).isEqualTo(7L);
+        assertThat(propuesta.asunto()).isEqualTo("Estado de tu pedido");
+        assertThat(propuesta.cuerpo()).isEqualTo("Hola Camila Rojas, tu caso PQRS-2026-000004 va en proceso.");
+    }
+
+    @Test
+    void noHayPropuestaDeAutomatizacionSiLaPropuestaNoEstaPendiente() {
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        caso.setAutomatizacionEstado(co.edu.unal.apolo.dominio.EstadoAutomatizacion.CONFIRMADA);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
+
+        assertThat(servicio.propuestaAutomatizacion(4L)).isEmpty();
+    }
+
+    @Test
+    void noHayPropuestaDeAutomatizacionSiNoHayPlantillaAsociada() {
+        Pqrs caso = casoAutomatizacionPendiente(4L, null);
+        caso.setPlantillaPropuesta(null);
+        when(pqrsRepository.findByIdConDetalle(4L)).thenReturn(Optional.of(caso));
+
+        assertThat(servicio.propuestaAutomatizacion(4L)).isEmpty();
     }
 
     // ---------- ayudas

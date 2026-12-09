@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APOLO · Error</title>
+    <link rel="stylesheet" th:href="@{/css/apolo.css}">
+</head>
+<body class="pagina-estado pagina-estado-centrada">
+<main>
+    <section class="tarjeta tarjeta-estado">
+        <h2 class="titulo-tarjeta">Algo salió mal</h2>
+        <p th:text="${error} ?: 'Ocurrió un error inesperado. Intenta de nuevo.'">Ocurrió un error inesperado.</p>
+        <p th:if="${status}" class="nota">Código <span th:text="${status}">500</span></p>
+        <p><a class="boton secundario" th:href="@{/}">← Volver a la bandeja</a></p>
+    </section>
+</main>
+</body>
+</html>

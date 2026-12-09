@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APOLO · Estadísticas</title>
+    <link rel="stylesheet" th:href="@{/css/apolo.css}">
+</head>
+<body>
+<header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
+<main>
+    <p><a th:href="@{/operadores}">← Volver a los operadores</a></p>
+    <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
+
+    <h2>Estadísticas por operador</h2>
+    <p class="nota">"Casos en curso" y "Casos vencidos" reflejan el estado actual del equipo; el resto de las
+        métricas corresponden al rango de fechas elegido (por defecto, los últimos 30 días). No se muestran datos
+        personales de las personas cliente.</p>
+
+    <form method="get" th:action="@{/operadores/estadisticas}" class="formulario formulario-fila">
+        <label for="desde">Desde</label>
+        <input id="desde" type="date" name="desde" th:value="${desde}">
+        <label for="hasta">Hasta</label>
+        <input id="hasta" type="date" name="hasta" th:value="${hasta}">
+        <button class="boton" type="submit">Filtrar</button>
+    </form>
+
+    <div class="tabla-scroll">
+        <table>
+            <thead>
+            <tr>
+                <th>Operador</th>
+                <th>Casos tomados</th>
+                <th>Respuestas enviadas</th>
+                <th>Casos resueltos</th>
+                <th>Casos en curso</th>
+                <th>Casos vencidos</th>
+                <th>Casos críticos atendidos</th>
+                <th>Días promedio</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="fila : ${estadisticas.filas}">
+                <td th:text="${fila.nombre}">Paula</td>
+                <td th:text="${fila.casosTomados}">0</td>
+                <td th:text="${fila.respuestasEnviadas}">0</td>
+                <td th:text="${fila.casosResueltos}">0</td>
+                <td th:text="${fila.casosEnCurso}">0</td>
+                <td th:text="${fila.casosVencidos}">0</td>
+                <td th:text="${fila.casosCriticosAtendidos}">0</td>
+                <td th:text="${fila.diasPromedioResolucion}">0.0</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(estadisticas.filas)}">
+                <td colspan="8">Todavía no hay datos para el rango elegido.</td>
+            </tr>
+            </tbody>
+            <tfoot>
+            <tr class="totales">
+                <td th:text="${estadisticas.totales.nombre}">Totales del equipo</td>
+                <td th:text="${estadisticas.totales.casosTomados}">0</td>
+                <td th:text="${estadisticas.totales.respuestasEnviadas}">0</td>
+                <td th:text="${estadisticas.totales.casosResueltos}">0</td>
+                <td th:text="${estadisticas.totales.casosEnCurso}">0</td>
+                <td th:text="${estadisticas.totales.casosVencidos}">0</td>
+                <td th:text="${estadisticas.totales.casosCriticosAtendidos}">0</td>
+                <td th:text="${estadisticas.totales.diasPromedioResolucion}">0.0</td>
+            </tr>
+            </tfoot>
+        </table>
+    </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+name: CI
+
+# Ejecuta la verificacion completa (incluida la regla de cobertura de JaCoCo)
+# en cada Pull Request dirigido a main.
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: mvnw verify (JDK 21)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: maven
+
+      - name: Verificar con Maven Wrapper
+        run: ./mvnw --batch-mode --no-transfer-progress verify

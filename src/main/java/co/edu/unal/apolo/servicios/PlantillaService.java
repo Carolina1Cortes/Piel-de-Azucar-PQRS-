@@ -80,18 +80,18 @@ public class PlantillaService {
      */
     @Transactional
     public PlantillaRespuesta crear(String nombre, Categoria categoria, Long tipoConsultaId, String asunto,
-                                    String cuerpo) {
+                                    String cuerpo, String palabrasClave) {
         PlantillaRespuesta plantilla = new PlantillaRespuesta();
         plantilla.setActiva(true);
-        aplicar(plantilla, nombre, categoria, tipoConsultaId, asunto, cuerpo);
+        aplicar(plantilla, nombre, categoria, tipoConsultaId, asunto, cuerpo, palabrasClave);
         return plantillaRepository.save(plantilla);
     }
 
     @Transactional
     public PlantillaRespuesta actualizar(Long id, String nombre, Categoria categoria, Long tipoConsultaId,
-                                         String asunto, String cuerpo) {
+                                         String asunto, String cuerpo, String palabrasClave) {
         PlantillaRespuesta plantilla = buscar(id);
-        aplicar(plantilla, nombre, categoria, tipoConsultaId, asunto, cuerpo);
+        aplicar(plantilla, nombre, categoria, tipoConsultaId, asunto, cuerpo, palabrasClave);
         return plantillaRepository.save(plantilla);
     }
     /** Oculta la plantilla a los agentes sin borrarla: el historial de los casos donde se usó queda intacto. */
@@ -123,7 +123,7 @@ public class PlantillaService {
     }
 
     private void aplicar(PlantillaRespuesta plantilla, String nombre, Categoria categoria, Long tipoConsultaId,
-                         String asunto, String cuerpo) {
+                         String asunto, String cuerpo, String palabrasClave) {
         exigirTexto(nombre, "El título de la plantilla es obligatorio");
         if (categoria == null) {
             throw new ReglaNegocioException("Debe elegir una categoría para la plantilla");
@@ -140,6 +140,7 @@ public class PlantillaService {
         plantilla.setTipoConsulta(tipoConsulta);
         plantilla.setAsunto(asunto.strip());
         plantilla.setCuerpo(cuerpo.strip());
+        plantilla.setPalabrasClave(palabrasClave == null || palabrasClave.isBlank() ? null : palabrasClave.strip());
     }
 
     /** Una variable mal escrita llegaría tal cual a la persona cliente, por eso se rechaza al guardar. */

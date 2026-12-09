@@ -52,10 +52,12 @@ import co.edu.unal.apolo.servicios.DetalleCaso.PasoVista;
 import co.edu.unal.apolo.servicios.DetalleCaso.ResolucionVista;
 import co.edu.unal.apolo.servicios.DetalleCaso.RegistroVista;
 import co.edu.unal.apolo.servicios.PqrsService;
+import co.edu.unal.apolo.servicios.PropuestaAutomatizacion;
 import co.edu.unal.apolo.servicios.RecursoNoEncontradoException;
 import co.edu.unal.apolo.servicios.ReglaNegocioException;
 import co.edu.unal.apolo.servicios.RespuestaSugerida;
 import co.edu.unal.apolo.servicios.RespuestaSugeridaService;
+import co.edu.unal.apolo.servicios.RespuestaSugeridaService.SugerenciaPlantilla;
 
 @WebMvcTest(CasoController.class)
 @WithMockUser(username = "operador1@pieldeazucar.co")
@@ -71,6 +73,9 @@ class CasoControllerTest {
 
     @MockBean
     private RespuestaSugeridaService respuestaSugeridaService;
+
+    @MockBean
+    private co.edu.unal.apolo.servicios.SolicitudService solicitudService;
 
     @Test
     void unCasoCriticoSinAsignarMuestraElBannerYTieneElEnvioDeshabilitado() throws Exception {
@@ -92,12 +97,18 @@ class CasoControllerTest {
     void unCasoTomadoNoMuestraElBannerYHabilitaElEnvio() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
 
-        mockMvc.perform(get("/pqrs/10"))
+        String html = mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("Automatización pausada"))))
                 .andExpect(content().string(not(containsString("Tomar caso"))))
-                .andExpect(content().string(not(containsString("disabled"))))
-                .andExpect(content().string(containsString("Enviar respuesta")));
+                .andExpect(content().string(containsString("Enviar respuesta")))
+                .andReturn().getResponse().getContentAsString();
+
+        // El formulario de respuesta (y solo ese) debe quedar habilitado para un caso tomado.
+        // No afirmamos sobre todo el documento porque hay otras secciones (escalar/delegar)
+        // que legítimamente pueden estar deshabilitadas.
+        assertThat(tag(html, "id=\"cuerpo\"")).doesNotContain("disabled");
+        assertThat(boton(html, "Enviar respuesta")).doesNotContain("disabled");
     }
 
     @Test
@@ -105,6 +116,16 @@ class CasoControllerTest {
         when(pqrsService.detalle(eq(404L), any())).thenThrow(new RecursoNoEncontradoException("PQRS", 404L));
 
         mockMvc.perform(get("/pqrs/404"))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("no-encontrado"));
+    }
+
+    // CU-03-HU-08: un caso ajeno a un operador se traduce en 404 (no revela que el caso existe).
+    @Test
+    void unCasoAjenoAUnOperadorDevuelve404() throws Exception {
+        when(pqrsService.detalle(eq(7L), eq(CORREO))).thenThrow(new RecursoNoEncontradoException("PQRS", 7L));
+
+        mockMvc.perform(get("/pqrs/7"))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("no-encontrado"));
     }
@@ -361,12 +382,16 @@ class CasoControllerTest {
     void elCasoMuestraElFormularioDeNotaHabilitadoYAvisaQueEsInterna() throws Exception {
         when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
 
-        mockMvc.perform(get("/pqrs/10"))
+        String html = mockMvc.perform(get("/pqrs/10"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Solo la ve el equipo")))
                 .andExpect(content().string(containsString("/pqrs/10/notas")))
                 .andExpect(content().string(containsString("Guardar nota")))
-                .andExpect(content().string(not(containsString("disabled"))));
+                .andReturn().getResponse().getContentAsString();
+
+        // El formulario de nota interna (y solo ese) debe quedar habilitado para un caso tomado.
+        assertThat(tag(html, "id=\"notaInterna\"")).doesNotContain("disabled");
+        assertThat(boton(html, "Guardar nota")).doesNotContain("disabled");
     }
 
     @Test
@@ -428,6 +453,45 @@ class CasoControllerTest {
     }
 
     @Test
+    void elCasoMuestraLasPlantillasSugeridasConSuOrigenYSuEnlaceUsar() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(respuestaSugeridaService.sugerirPlantillas(10L)).thenReturn(List.of(
+                new SugerenciaPlantilla(new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción",
+                        "Hola, lamentamos lo ocurrido.", List.of()), RespuestaSugeridaService.ORIGEN_TIPO),
+                new SugerenciaPlantilla(new RespuestaSugerida(3L, "Modo de uso", "Cómo usar tu producto",
+                        "Hola, esta es la guía.", List.of()), RespuestaSugeridaService.ORIGEN_CATEGORIA),
+                new SugerenciaPlantilla(new RespuestaSugerida(5L, "Cuidados posteriores", "Cuidados",
+                        "Hola, estos son los cuidados.", List.of()),
+                        RespuestaSugeridaService.ORIGEN_PALABRAS_CLAVE)));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Plantillas sugeridas para este caso")))
+                .andExpect(content().string(containsString("Reacción adversa")))
+                .andExpect(content().string(containsString("Modo de uso")))
+                // th:text emite las tildes literales, no como entidades HTML.
+                .andExpect(content().string(containsString("Por tipo")))
+                .andExpect(content().string(containsString("Por categoría")))
+                .andExpect(content().string(containsString("Por palabras clave")))
+                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=7")))
+                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=3")))
+                .andExpect(content().string(containsString("usarSugerida=true&amp;plantillaId=5")));
+    }
+
+    @Test
+    void usarUnaPlantillaSugeridaDeCualquierViaPrecargaElFormulario() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(respuestaSugeridaService.sugerirPlantillas(10L)).thenReturn(List.of(
+                new SugerenciaPlantilla(new RespuestaSugerida(7L, "Reacción adversa", "Sobre tu reacción",
+                        "Hola Valentina, lamentamos lo ocurrido.", List.of("guia_cuidados.pdf")),
+                        RespuestaSugeridaService.ORIGEN_PALABRAS_CLAVE)));
+
+        mockMvc.perform(get("/pqrs/10").param("usarSugerida", "true").param("plantillaId", "7"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hola Valentina, lamentamos lo ocurrido.")));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void responderConLaRespuestaSugeridaSumaLosArchivosDeLaPlantilla() throws Exception {
         byte[] pdf = {'%', 'P', 'D', 'F', '-', '1'};
@@ -450,6 +514,27 @@ class CasoControllerTest {
 
     private DetalleCaso detalle(boolean criticoSinAsignar, boolean puedeTomar, boolean puedeResponder, String motivo) {
         return detalle(criticoSinAsignar, puedeTomar, puedeResponder, motivo, null);
+    }
+
+    // Devuelve la etiqueta HTML (desde '<' hasta '>') que contiene el marcador indicado,
+    // para poder afirmar sobre un control concreto en vez de sobre todo el documento.
+    private String tag(String html, String marcador) {
+        int pos = html.indexOf(marcador);
+        assertThat(pos).as("marcador '%s' presente en el HTML", marcador).isGreaterThanOrEqualTo(0);
+        int inicio = html.lastIndexOf('<', pos);
+        int fin = html.indexOf('>', pos);
+        assertThat(inicio).isGreaterThanOrEqualTo(0);
+        assertThat(fin).isGreaterThan(inicio);
+        return html.substring(inicio, fin + 1);
+    }
+
+    // Devuelve la etiqueta <button> cuyo contenido es la etiqueta indicada.
+    private String boton(String html, String etiqueta) {
+        int textoPos = html.indexOf(">" + etiqueta + "</button>");
+        assertThat(textoPos).as("botón '%s' presente en el HTML", etiqueta).isGreaterThanOrEqualTo(0);
+        int inicio = html.lastIndexOf("<button", textoPos);
+        assertThat(inicio).isGreaterThanOrEqualTo(0);
+        return html.substring(inicio, textoPos + 1);
     }
 
     @Test
@@ -542,5 +627,270 @@ class CasoControllerTest {
         DetalleCaso base = detalle(false, false, true, null);
         return new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(), base.diasHabilesRestantes(), false, false,
                 true, null, base.protocolo(), false, puedeResolver, motivoNoResolver, resolucion, null);
+    }
+
+    // ---------- escalar (CU-03-HU-05) y delegar (CU-03-HU-06)
+
+    // El Admin ya no escala directo: la ruta POST /pqrs/{id}/escalar no existe; solo se escala aceptando una solicitud.
+    @Test
+    void yaNoExisteLaRutaParaEscalarDirectamente() throws Exception {
+        mockMvc.perform(post("/pqrs/10/escalar").with(csrf()).param("nota", "Nota"))
+                .andExpect(status().is4xxClientError());
+
+        verify(pqrsService, never()).escalarCaso(any(), any(), any());
+    }
+
+    // ---------- adjuntos de la persona cliente
+
+    @Test
+    void abrirUnAdjuntoDevuelveElArchivoEnLineaConSuTipo() throws Exception {
+        when(pqrsService.descargarAdjunto(10L, 5L, CORREO)).thenReturn(
+                new co.edu.unal.apolo.servicios.AdjuntoDescargable("foto.jpg", "image/jpeg", new byte[] {1, 2, 3}));
+
+        mockMvc.perform(get("/pqrs/10/adjuntos/5"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Type", "image/jpeg"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Disposition", containsString("inline")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .bytes(new byte[] {1, 2, 3}));
+    }
+
+    @Test
+    void siElArchivoYaNoEstaVuelveAlCasoConElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("El archivo foto.jpg no está disponible."))
+                .when(pqrsService).descargarAdjunto(10L, 5L, CORREO);
+
+        mockMvc.perform(get("/pqrs/10/adjuntos/5"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "El archivo foto.jpg no está disponible."));
+    }
+
+    @Test
+    void laConversacionEnlazaLosAdjuntosParaAbrirlos() throws Exception {
+        DetalleCaso base = detalle(false, false, true, null);
+        MensajeVista conAdjunto = new MensajeVista(LocalDateTime.of(2026, 11, 3, 10, 0), DireccionMensaje.ENTRANTE,
+                "Asunto", "Adjunto una foto.", false, null, List.of("foto.jpg"), List.of(5L));
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), List.of(conAdjunto),
+                base.bitacora(), base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true,
+                null, null, null, "10 MB"));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("/pqrs/10/adjuntos/5")));
+    }
+
+    @Test
+    void delegarLlamaAlServicioConElOperadorDestinoYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/delegar").with(csrf()).param("operadorDestinoId", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeOk", "Caso delegado."));
+
+        verify(pqrsService).delegarCaso(10L, CORREO, 5L);
+    }
+
+    @Test
+    void siElServicioRechazaDelegarMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("No puedes delegar a un operador bloqueado"))
+                .when(pqrsService).delegarCaso(10L, CORREO, 5L);
+
+        mockMvc.perform(post("/pqrs/10/delegar").with(csrf()).param("operadorDestinoId", "5"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "No puedes delegar a un operador bloqueado"));
+    }
+
+    @Test
+    void delegarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/delegar").param("operadorDestinoId", "5"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).delegarCaso(any(), any(), any());
+    }
+
+    // M22b: con un Operador (esAdmin=false, el valor por defecto del corte de prueba) el caso muestra los
+    // formularios de SOLICITAR escalamiento/delegación, no las acciones directas (esas son solo de Admin).
+    @Test
+    void unOperadorVeLosFormulariosDeSolicitarEscalarYDelegar() throws Exception {
+        DetalleCaso base = detalle(false, false, true, null);
+        List<DetalleCaso.OperadorDestino> destinos = List.of(
+                new DetalleCaso.OperadorDestino(5L, "Operador Cinco"),
+                new DetalleCaso.OperadorDestino(7L, "Administración"));
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(new DetalleCaso(base.pqrs(), base.mensajes(), base.bitacora(),
+                base.diasHabilesRestantes(), false, false, true, null, base.protocolo(), false, true, null, null, null,
+                null, true, null, true, null, destinos));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Solicitar escalamiento")))
+                .andExpect(content().string(containsString("/pqrs/10/solicitar/escalar")))
+                .andExpect(content().string(containsString("Solicitar delegación")))
+                .andExpect(content().string(containsString("/pqrs/10/solicitar/delegar")))
+                // El operador sugerido se elige entre los operadores destino.
+                .andExpect(content().string(containsString("Operador Cinco")))
+                // Y NO ve las acciones directas de escalar/delegar.
+                .andExpect(content().string(not(containsString("/pqrs/10/escalar"))))
+                .andExpect(content().string(not(containsString("/pqrs/10/delegar"))));
+    }
+
+    @Test
+    void unOperadorConUnaSolicitudPendienteVeElAvisoYNoElFormulario() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(solicitudService.pendienteDeCaso(10L, co.edu.unal.apolo.dominio.TipoSolicitud.ESCALAR))
+                .thenReturn(Optional.of(new co.edu.unal.apolo.servicios.SolicitudVista(
+                        50L, co.edu.unal.apolo.dominio.TipoSolicitud.ESCALAR,
+                        co.edu.unal.apolo.dominio.EstadoSolicitud.PENDIENTE, 10L, "PQRS-2026-000010",
+                        "Asunto", "Operador Uno", "No puedo resolverlo", null, null, null,
+                        LocalDateTime.of(2026, 11, 4, 9, 0), null)));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Solicitud de escalamiento pendiente")))
+                .andExpect(content().string(containsString("No puedo resolverlo")))
+                .andExpect(content().string(not(containsString("/pqrs/10/solicitar/escalar"))));
+    }
+
+    @Test
+    void solicitarEscalamientoLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").with(csrf()).param("motivo", "Supera lo que puedo resolver."))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(solicitudService).solicitarEscalamiento(10L, CORREO, "Supera lo que puedo resolver.");
+    }
+
+    @Test
+    void solicitarEscalamientoSinMotivoVuelveAlFormularioConElError() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").with(csrf()).param("motivo", "   "))
+                .andExpect(status().isOk())
+                .andExpect(view().name("caso"))
+                .andExpect(model().attributeHasFieldErrors("solicitarEscalarFormulario", "motivo"));
+
+        verify(solicitudService, never()).solicitarEscalamiento(any(), any(), any());
+    }
+
+    @Test
+    void solicitarDelegacionLlamaAlServicioConElOperadorSugerido() throws Exception {
+        mockMvc.perform(post("/pqrs/10/solicitar/delegar").with(csrf())
+                        .param("motivo", "Se la paso a Cinco.")
+                        .param("operadorSugeridoId", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(solicitudService).solicitarDelegacion(10L, CORREO, "Se la paso a Cinco.", 5L);
+    }
+
+    @Test
+    void siElServicioRechazaLaSolicitudSeMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("Ya hay una solicitud pendiente de este tipo para el caso"))
+                .when(solicitudService).solicitarEscalamiento(10L, CORREO, "Otra vez");
+
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").with(csrf()).param("motivo", "Otra vez"))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError", "Ya hay una solicitud pendiente de este tipo para el caso"));
+    }
+
+    @Test
+    void solicitarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/solicitar/escalar").param("motivo", "Motivo"))
+                .andExpect(status().isForbidden());
+
+        verify(solicitudService, never()).solicitarEscalamiento(any(), any(), any());
+    }
+
+    // ---------- automatización supervisada en el caso (M22, CU-02-HU-04)
+
+    @Test
+    void conPropuestaPendienteElCasoMuestraLaTarjetaConLasTresAcciones() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(pqrsService.propuestaAutomatizacion(10L)).thenReturn(Optional.of(new PropuestaAutomatizacion(
+                7L, "Confirmación de envío", "Sobre tu pedido", "Hola Valentina, tu pedido va en camino.")));
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists("automatizacionPropuesta"))
+                .andExpect(content().string(containsString("Automatización pendiente")))
+                .andExpect(content().string(containsString("Confirmación de envío")))
+                .andExpect(content().string(containsString("Hola Valentina, tu pedido va en camino.")))
+                .andExpect(content().string(containsString("Confirmar y enviar")))
+                .andExpect(content().string(containsString("Editar antes de enviar")))
+                .andExpect(content().string(containsString("Descartar")))
+                .andExpect(content().string(containsString("/pqrs/10/automatizacion/confirmar")))
+                .andExpect(content().string(containsString("/pqrs/10/automatizacion/descartar")))
+                .andExpect(content().string(containsString("usarPropuesta=true")));
+    }
+
+    @Test
+    void sinPropuestaPendienteElCasoNoMuestraLaTarjetaDeAutomatizacion() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        // propuestaAutomatizacion no se estuba: Mockito devuelve Optional.empty() por defecto.
+
+        mockMvc.perform(get("/pqrs/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Automatización pendiente"))))
+                .andExpect(content().string(not(containsString("/pqrs/10/automatizacion/confirmar"))));
+    }
+
+    @Test
+    void editarAntesDeEnviarPrecargaElCompositorConLaRespuestaPropuesta() throws Exception {
+        when(pqrsService.detalle(10L, CORREO)).thenReturn(detalle(false, false, true, null));
+        when(pqrsService.propuestaAutomatizacion(10L)).thenReturn(Optional.of(new PropuestaAutomatizacion(
+                7L, "Confirmación de envío", "Sobre tu pedido", "Hola Valentina, tu pedido va en camino.")));
+
+        mockMvc.perform(get("/pqrs/10").param("usarPropuesta", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hola Valentina, tu pedido va en camino.")));
+    }
+
+    @Test
+    void confirmarLaAutomatizacionLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/confirmar").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(pqrsService).confirmarAutomatizacion(10L, CORREO);
+    }
+
+    @Test
+    void siOtraPersonaYaDecidioConfirmarMuestraElMotivo() throws Exception {
+        doThrow(new ReglaNegocioException("La automatización de este caso ya fue decidida por otra persona"))
+                .when(pqrsService).confirmarAutomatizacion(10L, CORREO);
+
+        mockMvc.perform(post("/pqrs/10/automatizacion/confirmar").with(csrf()))
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attribute("mensajeError",
+                        "La automatización de este caso ya fue decidida por otra persona"));
+    }
+
+    @Test
+    void confirmarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/confirmar"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).confirmarAutomatizacion(any(), any());
+    }
+
+    @Test
+    void descartarLaAutomatizacionLlamaAlServicioYVuelveAlCaso() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/descartar").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pqrs/10"))
+                .andExpect(flash().attributeExists("mensajeOk"));
+
+        verify(pqrsService).descartarAutomatizacion(10L, CORREO);
+    }
+
+    @Test
+    void descartarSinTokenCsrfEsRechazado() throws Exception {
+        mockMvc.perform(post("/pqrs/10/automatizacion/descartar"))
+                .andExpect(status().isForbidden());
+
+        verify(pqrsService, never()).descartarAutomatizacion(any(), any());
     }
 }

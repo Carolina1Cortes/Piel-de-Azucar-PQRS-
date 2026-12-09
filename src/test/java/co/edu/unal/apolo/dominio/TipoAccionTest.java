@@ -9,9 +9,14 @@ import org.junit.jupiter.api.Test;
 class TipoAccionTest {
 
     @Test
-    void soloResolverEscalarYLaNotaInternaExigenNota() {
+    void soloResolverYLaNotaInternaExigenNota() {
         assertThat(Arrays.stream(TipoAccion.values()).filter(TipoAccion::exigeNotaInterna))
-                .containsExactlyInAnyOrder(TipoAccion.CASO_RESUELTO, TipoAccion.ESCALADA, TipoAccion.NOTA_INTERNA);
+                .containsExactlyInAnyOrder(TipoAccion.CASO_RESUELTO, TipoAccion.NOTA_INTERNA);
+    }
+
+    @Test
+    void escalarNoExigeNota() {
+        assertThat(TipoAccion.ESCALADA.exigeNotaInterna()).isFalse();
     }
 
     @Test

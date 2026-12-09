@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -93,6 +94,46 @@ class PlantillaAdjuntoControllerTest {
         mockMvc.perform(multipart("/plantillas/2/adjuntos")
                         .file(new MockMultipartFile("archivo", "guia.pdf", "application/pdf", PDF)))
                 .andExpect(status().isForbidden());
+    }
+
+    // ---------- quitar (M22c, CU-05-HU-03)
+
+    @Test
+    void quitarUnArchivoLlamaAlServicioYVuelveALaPlantilla() throws Exception {
+        mockMvc.perform(post("/plantillas/2/adjuntos/1000/eliminar").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/plantillas/2"))
+                .andExpect(flash().attribute("mensajeOk", "Archivo quitado de la plantilla."));
+
+        verify(plantillaAdjuntoService).eliminarAdjunto(1000L);
+    }
+
+    @Test
+    void quitarUnAdjuntoQueNoEsDePlantillaDevuelve404() throws Exception {
+        org.mockito.Mockito.doThrow(new RecursoNoEncontradoException("Adjunto de plantilla", 1L))
+                .when(plantillaAdjuntoService).eliminarAdjunto(1L);
+
+        mockMvc.perform(post("/plantillas/2/adjuntos/1/eliminar").with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("no-encontrado"));
+    }
+
+    @Test
+    void siNoSePuedeBorrarElArchivoSeMuestraElMotivo() throws Exception {
+        org.mockito.Mockito.doThrow(new ReglaNegocioException("No se pudo borrar el archivo guia.pdf. Intenta de nuevo."))
+                .when(plantillaAdjuntoService).eliminarAdjunto(1000L);
+
+        mockMvc.perform(post("/plantillas/2/adjuntos/1000/eliminar").with(csrf()))
+                .andExpect(redirectedUrl("/plantillas/2"))
+                .andExpect(flash().attribute("mensajeError", "No se pudo borrar el archivo guia.pdf. Intenta de nuevo."));
+    }
+
+    @Test
+    void quitarSinTokenCsrfSeRechaza() throws Exception {
+        mockMvc.perform(post("/plantillas/2/adjuntos/1000/eliminar"))
+                .andExpect(status().isForbidden());
+
+        org.mockito.Mockito.verify(plantillaAdjuntoService, org.mockito.Mockito.never()).eliminarAdjunto(any());
     }
 
     // ---------- descargar

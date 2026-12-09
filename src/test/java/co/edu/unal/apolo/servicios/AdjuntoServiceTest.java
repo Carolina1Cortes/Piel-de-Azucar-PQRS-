@@ -240,6 +240,84 @@ class AdjuntoServiceTest {
     }
 
     @Test
+    void descargaUnAdjuntoDeMensajeConSuNombreYTipo() {
+        Adjunto adjunto = adjunto("foto.jpg", mensaje(3L));
+        adjunto.setTipoMime("image/jpeg");
+        adjunto.setRuta("adjuntos/mensajes/x.jpg");
+        when(adjuntoRepository.findById(50L)).thenReturn(java.util.Optional.of(adjunto));
+        when(almacen.leer("adjuntos/mensajes/x.jpg")).thenReturn(FIRMA_JPG);
+
+        AdjuntoDescargable descargable = servicio.descargarDeMensaje(50L);
+
+        assertThat(descargable.nombre()).isEqualTo("foto.jpg");
+        assertThat(descargable.tipoMime()).isEqualTo("image/jpeg");
+        assertThat(descargable.contenido()).isEqualTo(FIRMA_JPG);
+    }
+
+    @Test
+    void listaLosAdjuntosConSuIdPorMensaje() {
+        Mensaje primero = mensaje(1L);
+        Adjunto foto = adjunto("foto.jpg", primero);
+        foto.setId(11L);
+        when(adjuntoRepository.findByMensajePqrsId(7L)).thenReturn(List.of(foto));
+
+        assertThat(servicio.adjuntosPorMensaje(7L).get(1L)).containsExactly(new AdjuntoResumen(11L, "foto.jpg"));
+    }
+
+    @Test
+    void noDescargaUnAdjuntoDeOtroCaso() {
+        Mensaje mensaje = mensaje(3L);
+        co.edu.unal.apolo.dominio.Pqrs otroCaso = new co.edu.unal.apolo.dominio.Pqrs();
+        otroCaso.setId(99L);
+        mensaje.setPqrs(otroCaso);
+        Adjunto adjunto = adjunto("foto.jpg", mensaje);
+        adjunto.setId(50L);
+        when(adjuntoRepository.findById(50L)).thenReturn(java.util.Optional.of(adjunto));
+
+        assertThatThrownBy(() -> servicio.descargarDeMensaje(7L, 50L))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    void descargaUnAdjuntoDelCasoIndicado() {
+        Mensaje mensaje = mensaje(3L);
+        co.edu.unal.apolo.dominio.Pqrs caso = new co.edu.unal.apolo.dominio.Pqrs();
+        caso.setId(7L);
+        mensaje.setPqrs(caso);
+        Adjunto adjunto = adjunto("foto.jpg", mensaje);
+        adjunto.setId(50L);
+        adjunto.setTipoMime("image/jpeg");
+        adjunto.setRuta("adjuntos/mensajes/x.jpg");
+        when(adjuntoRepository.findById(50L)).thenReturn(java.util.Optional.of(adjunto));
+        when(almacen.leer("adjuntos/mensajes/x.jpg")).thenReturn(FIRMA_JPG);
+
+        assertThat(servicio.descargarDeMensaje(7L, 50L).nombre()).isEqualTo("foto.jpg");
+    }
+
+    @Test
+    void noDescargaUnAdjuntoQueNoEsDeUnMensaje() {
+        Adjunto dePlantilla = new Adjunto();
+        dePlantilla.setNombreArchivo("plantilla.pdf");
+        when(adjuntoRepository.findById(60L)).thenReturn(java.util.Optional.of(dePlantilla));
+
+        assertThatThrownBy(() -> servicio.descargarDeMensaje(60L))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    void fallaSiElArchivoDelAdjuntoYaNoEstaEnDisco() {
+        Adjunto adjunto = adjunto("foto.jpg", mensaje(3L));
+        adjunto.setRuta("adjuntos/mensajes/x.jpg");
+        when(adjuntoRepository.findById(70L)).thenReturn(java.util.Optional.of(adjunto));
+        when(almacen.leer("adjuntos/mensajes/x.jpg"))
+                .thenThrow(new UncheckedIOException(new IOException("no existe")));
+
+        assertThatThrownBy(() -> servicio.descargarDeMensaje(70L))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessageContaining("foto.jpg");
+    }
+
+    @Test
     void verificaLaFirmaAunqueLaExtensionVengaEnMayusculas() {
         ArgumentCaptor<byte[]> contenido = ArgumentCaptor.forClass(byte[].class);
         when(almacen.guardar(anyString(), anyString(), contenido.capture())).thenReturn("adjuntos/mensajes/x.png");

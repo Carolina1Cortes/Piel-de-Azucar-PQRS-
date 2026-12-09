@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APOLO · Notificaciones</title>
+    <link rel="stylesheet" th:href="@{/css/apolo.css}">
+</head>
+<body>
+<header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
+<main>
+    <div class="cabecera-pagina">
+        <h2>Notificaciones</h2>
+        <form th:action="@{/notificaciones/leer-todas}" method="post" class="sesion"
+              th:if="${!#lists.isEmpty(notificaciones)}">
+            <button type="submit" class="boton secundario">Marcar todas como leídas</button>
+        </form>
+    </div>
+
+    <section class="tarjeta">
+        <ul class="lista-notificaciones">
+            <li class="campana-vacia" th:if="${#lists.isEmpty(notificaciones)}">No tienes notificaciones.</li>
+            <li th:each="n : ${notificaciones}" class="notificacion-fila"
+                th:classappend="${n.leida()} ? '' : 'no-leida'">
+                <form th:action="@{/notificaciones/{id}/leer(id=${n.id()})}" method="post" class="notificacion-form">
+                    <input type="hidden" name="pqrsId" th:value="${n.pqrsId()}">
+                    <button type="submit" class="campana-item">
+                        <span class="campana-punto" th:if="${!n.leida()}" aria-hidden="true"></span>
+                        <span class="campana-texto">
+                            <span class="notificacion-tipo" th:text="${n.tipoEtiqueta()}">Tipo</span>
+                            <span th:text="${n.texto()}">Texto de la notificación</span>
+                            <span class="campana-hora" th:text="${n.horaRelativa()}">hace 5 min</span>
+                        </span>
+                    </button>
+                </form>
+            </li>
+        </ul>
+    </section>
+
+    <nav class="paginacion" th:if="${totalPaginas > 1}">
+        <a class="boton secundario" th:if="${pagina > 0}"
+           th:href="@{/notificaciones(pagina=${pagina - 1})}">← Anteriores</a>
+        <span class="paginacion-info" th:text="'Página ' + (${pagina} + 1) + ' de ' + ${totalPaginas}">Página 1 de 2</span>
+        <a class="boton secundario" th:if="${hayMas}"
+           th:href="@{/notificaciones(pagina=${pagina + 1})}">Siguientes →</a>
+    </nav>
+</main>
+</body>
+</html>

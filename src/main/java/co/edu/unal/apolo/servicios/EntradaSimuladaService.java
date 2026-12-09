@@ -1,8 +1,5 @@
 package co.edu.unal.apolo.servicios;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,127 +8,85 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.edu.unal.apolo.dominio.Canal;
-import co.edu.unal.apolo.dominio.Cliente;
-import co.edu.unal.apolo.dominio.DireccionMensaje;
-import co.edu.unal.apolo.dominio.EstadoPqrs;
-import co.edu.unal.apolo.dominio.Mensaje;
 import co.edu.unal.apolo.dominio.Pqrs;
 import co.edu.unal.apolo.dominio.TipoConsulta;
-import co.edu.unal.apolo.integracion.CanalMensajeria;
-import co.edu.unal.apolo.persistencia.ClienteRepository;
-import co.edu.unal.apolo.persistencia.MensajeRepository;
+import co.edu.unal.apolo.integracion.AdjuntoEntrante;
+import co.edu.unal.apolo.integracion.BuzonSimulado;
+import co.edu.unal.apolo.integracion.CorreoEntrante;
 import co.edu.unal.apolo.persistencia.PqrsRepository;
 import co.edu.unal.apolo.persistencia.TipoConsultaRepository;
 
 /**
- * Entrada simulada de correos (CU-01 sin internet): crea una PQRS nueva con su persona cliente, su mensaje entrante,
- * canal Gmail, la prioridad por defecto del tipo de consulta y la fecha límite en días hábiles.
+ * Entrada simulada de correos (CU-01-HU-02, CU-01-HU-04, sin internet): camino del simulador. Para que el
+ * simulador recorra <b>el mismo camino que Gmail</b> (M14), ya no crea la PQRS directamente: deposita un
+ * {@link CorreoEntrante} en el {@link BuzonSimulado} con un identificador propio ({@code simulado-<uuid>}) y pide
+ * de inmediato a {@link RecepcionProgramadaService} que procese la bandeja, igual que haría la pasada programada
+ * al leer de Gmail. Así la clasificación, el plazo, la deduplicación, el filtro de remitentes automáticos y el
+ * acuse de recibo son exactamente los mismos en los dos modos.
  */
 @Service
 public class EntradaSimuladaService {
 
-    private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-
-    private final ClienteRepository clienteRepository;
     private final TipoConsultaRepository tipoConsultaRepository;
+    private final BuzonSimulado buzon;
+    private final RecepcionProgramadaService recepcionProgramadaService;
     private final PqrsRepository pqrsRepository;
-    private final MensajeRepository mensajeRepository;
-    private final DiasHabilesService diasHabiles;
-    private final Clock reloj;
-    private final CanalMensajeria canal;
+    private final AdjuntoService adjuntoService;
 
-    public EntradaSimuladaService(ClienteRepository clienteRepository,
-                                  TipoConsultaRepository tipoConsultaRepository,
+    public EntradaSimuladaService(TipoConsultaRepository tipoConsultaRepository,
+                                  BuzonSimulado buzon,
+                                  RecepcionProgramadaService recepcionProgramadaService,
                                   PqrsRepository pqrsRepository,
-                                  MensajeRepository mensajeRepository,
-                                  DiasHabilesService diasHabiles,
-                                  Clock reloj,
-                                  CanalMensajeria canal) {
-        this.clienteRepository = clienteRepository;
+                                  AdjuntoService adjuntoService) {
         this.tipoConsultaRepository = tipoConsultaRepository;
+        this.buzon = buzon;
+        this.recepcionProgramadaService = recepcionProgramadaService;
         this.pqrsRepository = pqrsRepository;
-        this.mensajeRepository = mensajeRepository;
-        this.diasHabiles = diasHabiles;
-        this.reloj = reloj;
-        this.canal = canal;
+        this.adjuntoService = adjuntoService;
     }
 
-    /** Tipos de consulta disponibles para clasificar el correo simulado. */
+    /** Tamaño máximo legible de los adjuntos de un correo (por ejemplo "10 MB"), para mostrarlo en el formulario. */
+    public String tamanoMaximoAdjuntos() {
+        return adjuntoService.tamanoMaximoLegible(Canal.GMAIL);
+    }
+
+    /** Tipos de consulta disponibles; el simulador los muestra como referencia del catálogo. */
     @Transactional(readOnly = true)
     public List<TipoConsulta> listarTiposConsulta() {
         return tipoConsultaRepository.findAll(Sort.by("id"));
     }
 
+    /**
+     * Registra un correo simulado depositándolo en la bandeja en memoria y procesándolo por el mismo camino que
+     * Gmail. Devuelve la PQRS recién creada buscándola por el identificador del correo. El tipo de consulta se
+     * clasifica automáticamente, igual que un correo real que llega por IMAP: el correo entrante no trae un tipo
+     * elegido a mano, y el operador puede corregirlo luego en el caso.
+     */
+    @Transactional
+    public Pqrs registrarCorreoEntrante(String nombreCliente, String correoCliente, String asunto, String cuerpo) {
+        return registrarCorreoEntrante(nombreCliente, correoCliente, asunto, cuerpo, List.of());
+    }
+
+    /**
+     * Igual que la anterior, pero el correo simulado trae archivos adjuntos (JPG, PNG o PDF). Se validan de entrada
+     * con las mismas reglas que los de Gmail (máximo 5, tipo y tamaño del canal) para devolver un mensaje claro;
+     * después viajan en el correo y se guardan por el mismo camino que los que llegan por IMAP.
+     */
     @Transactional
     public Pqrs registrarCorreoEntrante(String nombreCliente, String correoCliente, String asunto, String cuerpo,
-                                        Long tipoConsultaId) {
-        exigirTexto(nombreCliente, "El nombre de la persona cliente es obligatorio");
-        exigirTexto(correoCliente, "El correo de la persona cliente es obligatorio");
-        exigirTexto(asunto, "El asunto es obligatorio");
-        exigirTexto(cuerpo, "El mensaje es obligatorio");
-        if (tipoConsultaId == null) {
-            throw new ReglaNegocioException("Debe elegir un tipo de consulta");
-        }
-        TipoConsulta tipo = tipoConsultaRepository.findById(tipoConsultaId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Tipo de consulta", tipoConsultaId));
-
-        String correo = correoCliente.strip().toLowerCase();
-        Cliente cliente = clienteRepository.findByCorreo(correo).orElseGet(() -> {
-            Cliente nuevo = new Cliente();
-            nuevo.setNombre(nombreCliente.strip());
-            nuevo.setCorreo(correo);
-            clienteRepository.save(nuevo);
-            return nuevo;
-        });
-
-        LocalDateTime ahora = LocalDateTime.now(reloj);
-        Pqrs pqrs = new Pqrs();
-        pqrs.setIdExterno("simulado-" + UUID.randomUUID());
-        pqrs.setCanal(Canal.GMAIL);
-        pqrs.setFechaLlegada(ahora);
-        pqrs.setAsunto(asunto.strip());
-        pqrs.setEstado(EstadoPqrs.PENDIENTE);
-        pqrs.setPrioridad(tipo.getPrioridadPorDefecto());
-        pqrs.setFechaLimite(diasHabiles.calcularFechaLimite(ahora.toLocalDate()));
-        pqrs.setCliente(cliente);
-        pqrs.setTipoConsulta(tipo);
-        pqrsRepository.save(pqrs);
-        pqrs.setRadicado(generarRadicado(ahora.getYear(), pqrs.getId()));
-
-        Mensaje entrante = new Mensaje();
-        entrante.setPqrs(pqrs);
-        entrante.setFecha(ahora);
-        entrante.setAsunto(pqrs.getAsunto());
-        entrante.setCuerpo(cuerpo.strip());
-        entrante.setDireccion(DireccionMensaje.ENTRANTE);
-        entrante.setAutomatico(false);
-        mensajeRepository.save(entrante);
-
-        // Acuse de recibo, no respuesta de contenido: se envía también en casos críticos sin asignar.
-        Mensaje confirmacion = new Mensaje();
-        confirmacion.setPqrs(pqrs);
-        confirmacion.setFecha(ahora);
-        confirmacion.setAsunto("Recibimos tu solicitud - Radicado " + pqrs.getRadicado());
-        confirmacion.setCuerpo("Hola " + cliente.getNombre() + ", recibimos tu solicitud con radicado "
-                + pqrs.getRadicado() + ". La atenderemos a más tardar el "
-                + pqrs.getFechaLimite().format(FORMATO_FECHA) + ". Guarda este número para cualquier consulta.");
-        confirmacion.setDireccion(DireccionMensaje.SALIENTE);
-        confirmacion.setAutomatico(true);
-        confirmacion.setAutor(null);
-        mensajeRepository.save(confirmacion);
-        canal.enviar(confirmacion);
-
-        return pqrs;
-    }
-
-    /** Radicado visible para la persona cliente: PQRS-AAAA-NNNNNN (año de llegada e id con ceros a la izquierda). */
-    static String generarRadicado(int anio, long id) {
-        return String.format("PQRS-%d-%06d", anio, id);
-    }
-
-    private void exigirTexto(String valor, String mensaje) {
-        if (valor == null || valor.isBlank()) {
-            throw new ReglaNegocioException(mensaje);
-        }
+                                        List<ArchivoAdjunto> archivos) {
+        List<ArchivoAdjunto> recibidos = archivos == null ? List.of() : archivos;
+        adjuntoService.validar(recibidos, Canal.GMAIL);
+        List<AdjuntoEntrante> adjuntos = recibidos.stream()
+                .map(a -> new AdjuntoEntrante(a.nombre(), a.contenido()))
+                .toList();
+        String messageId = "simulado-" + UUID.randomUUID();
+        CorreoEntrante correo = new CorreoEntrante(messageId, nombreCliente, correoCliente, asunto, cuerpo,
+                null, null, adjuntos);
+        buzon.depositar(correo);
+        recepcionProgramadaService.procesarCorreosNuevos();
+        return pqrsRepository.findByIdExterno(messageId)
+                .orElseThrow(() -> new ReglaNegocioException(
+                        "No se pudo registrar el correo simulado; revisa que los datos estén completos."));
     }
 }

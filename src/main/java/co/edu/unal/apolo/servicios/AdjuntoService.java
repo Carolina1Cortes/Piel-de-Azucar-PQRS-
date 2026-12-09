@@ -119,6 +119,47 @@ public class AdjuntoService {
                         Collectors.mapping(Adjunto::getNombreArchivo, Collectors.toList())));
     }
 
+    /** Adjuntos (id y nombre) de cada mensaje de un caso, agrupados por id del mensaje, para listarlos y abrirlos. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<AdjuntoResumen>> adjuntosPorMensaje(Long pqrsId) {
+        return adjuntoRepository.findByMensajePqrsId(pqrsId).stream()
+                .sorted(java.util.Comparator.comparing(Adjunto::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .collect(Collectors.groupingBy(adjunto -> adjunto.getMensaje().getId(),
+                        Collectors.mapping(a -> new AdjuntoResumen(a.getId(), a.getNombreArchivo()),
+                                Collectors.toList())));
+    }
+
+    /** Igual que {@link #descargarDeMensaje(Long)}, pero exige que el adjunto sea de un mensaje de ese caso. */
+    @Transactional(readOnly = true)
+    public AdjuntoDescargable descargarDeMensaje(Long pqrsId, Long adjuntoId) {
+        Adjunto adjunto = adjuntoRepository.findById(adjuntoId)
+                .filter(a -> a.getMensaje() != null && a.getMensaje().getPqrs() != null
+                        && pqrsId.equals(a.getMensaje().getPqrs().getId()))
+                .orElseThrow(() -> new RecursoNoEncontradoException("Adjunto de mensaje", adjuntoId));
+        return descargarDeMensaje(adjunto.getId());
+    }
+
+    /**
+     * Contenido de un adjunto de un mensaje, con su nombre original y su tipo, para descargarlo (CU-01-HU-05).
+     * Solo sirve adjuntos ligados a un mensaje (los de una plantilla se descargan por otra ruta). Lanza
+     * {@link RecursoNoEncontradoException} si no existe o no es de un mensaje, y {@link ReglaNegocioException} si
+     * el archivo ya no está en disco.
+     */
+    @Transactional(readOnly = true)
+    public AdjuntoDescargable descargarDeMensaje(Long adjuntoId) {
+        Adjunto adjunto = adjuntoRepository.findById(adjuntoId)
+                .filter(a -> a.getMensaje() != null)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Adjunto de mensaje", adjuntoId));
+        byte[] contenido;
+        try {
+            contenido = almacen.leer(adjunto.getRuta());
+        } catch (UncheckedIOException e) {
+            throw new ReglaNegocioException("El archivo " + adjunto.getNombreArchivo() + " no está disponible.");
+        }
+        String tipoMime = adjunto.getTipoMime() == null ? "application/octet-stream" : adjunto.getTipoMime();
+        return new AdjuntoDescargable(adjunto.getNombreArchivo(), tipoMime, contenido);
+    }
+
     /** Tamaño máximo de los adjuntos del canal, listo para mostrar (por ejemplo, "10 MB"). */
     public String tamanoMaximoLegible(Canal canal) {
         return legible(propiedades.tamanoMaximoPara(canal).toBytes());

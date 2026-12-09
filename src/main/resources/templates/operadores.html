@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>APOLO · Operadores</title>
+    <link rel="stylesheet" th:href="@{/css/apolo.css}">
+</head>
+<body>
+<header th:replace="~{fragmentos :: cabecera(${usuario})}"></header>
+<main>
+    <p><a th:href="@{/}">← Volver a la bandeja</a></p>
+    <div class="mensaje ok" th:if="${mensajeOk}" th:text="${mensajeOk}">Listo</div>
+    <div class="mensaje error" th:if="${mensajeError}" th:text="${mensajeError}">Error</div>
+
+    <h2>Operadores y administradores</h2>
+    <p class="nota">Solo el Admin administra los usuarios. Los usuarios no se borran: se bloquean y se desbloquean.</p>
+
+    <nav class="filtros">
+        <a class="boton" th:href="@{/operadores/nuevo}">Nuevo operador</a>
+        <a class="boton secundario" th:href="@{/operadores/estadisticas}">Estadísticas</a>
+    </nav>
+
+    <div class="tabla-scroll">
+        <table>
+            <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Correo</th>
+                <th>Rol</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="u : ${operadores}">
+                <td><a th:href="@{/operadores/{id}(id=${u.id})}" th:text="${u.nombre}">Paula</a></td>
+                <td th:text="${u.correo}">paula@pieldeazucar.co</td>
+                <td th:text="${u.rol.etiqueta}">Admin</td>
+                <td><span class="estado-texto" th:classappend="${u.bloqueado} ? 'apagado' : 'ok'" th:text="${u.bloqueado} ? 'Bloqueado' : 'Activo'">Activo</span></td>
+                <td>
+                    <div class="acciones" th:with="esYo=${u.correo == usuario}">
+                        <a class="boton secundario" th:href="@{/operadores/{id}(id=${u.id})}">Editar</a>
+                        <form th:unless="${u.bloqueado}" th:action="@{/operadores/{id}/bloquear(id=${u.id})}" method="post">
+                            <button class="boton secundario" type="submit" th:disabled="${esYo}">Bloquear</button>
+                        </form>
+                        <form th:if="${u.bloqueado}" th:action="@{/operadores/{id}/desbloquear(id=${u.id})}" method="post">
+                            <button class="boton secundario" type="submit">Desbloquear</button>
+                        </form>
+                        <span class="nota" th:if="${esYo}">Es tu propio usuario</span>
+                    </div>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(operadores)}">
+                <td colspan="5">Todavía no hay usuarios.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

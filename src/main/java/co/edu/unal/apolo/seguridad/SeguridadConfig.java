@@ -23,9 +23,14 @@ public class SeguridadConfig {
     public SecurityFilterChain cadenaDeSeguridad(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(autorizacion -> autorizacion
-                        .requestMatchers(antMatcher("/login"), antMatcher("/css/**"), antMatcher("/error")).permitAll()
+                        .requestMatchers(antMatcher("/login"), antMatcher("/css/**"), antMatcher("/img/**"),
+                                antMatcher("/js/**"), antMatcher("/error")).permitAll()
                         // CU-05-HU-01: el módulo de plantillas es solo del Líder de Servicio (rol Admin).
                         .requestMatchers(antMatcher("/plantillas/**"), antMatcher("/plantillas")).hasRole("ADMIN")
+                        // CU-06: el módulo de operadores es solo del Admin.
+                        .requestMatchers(antMatcher("/operadores/**"), antMatcher("/operadores")).hasRole("ADMIN")
+                        // CU-04: el tablero de solicitudes (aceptar/rechazar) es solo del Admin.
+                        .requestMatchers(antMatcher("/solicitudes/**"), antMatcher("/solicitudes")).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .formLogin(formulario -> formulario
                         .loginPage("/login")

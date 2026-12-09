@@ -83,7 +83,8 @@ public class PlantillaController {
         if (!errores.hasErrors()) {
             try {
                 PlantillaRespuesta plantilla = plantillaService.crear(formulario.getNombre(), formulario.getCategoria(),
-                        formulario.getTipoConsultaId(), formulario.getAsunto(), formulario.getCuerpo());
+                        formulario.getTipoConsultaId(), formulario.getAsunto(), formulario.getCuerpo(),
+                        formulario.getPalabrasClave());
                 redireccion.addFlashAttribute("mensajeOk", "Plantilla \"" + plantilla.getNombre() + "\" creada.");
                 return "redirect:/plantillas";
             } catch (ReglaNegocioException e) {
@@ -112,7 +113,7 @@ public class PlantillaController {
             try {
                 PlantillaRespuesta plantilla = plantillaService.actualizar(id, formulario.getNombre(),
                         formulario.getCategoria(), formulario.getTipoConsultaId(), formulario.getAsunto(),
-                        formulario.getCuerpo());
+                        formulario.getCuerpo(), formulario.getPalabrasClave());
                 redireccion.addFlashAttribute("mensajeOk", "Plantilla \"" + plantilla.getNombre() + "\" actualizada.");
                 return "redirect:/plantillas";
             } catch (ReglaNegocioException e) {
